@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+"""Zero-dependency stdlib builder & 6-gate verifier for kcpalantir-dashboard.
+
+Emits TWO outputs from ONE source:
+  1. dist/web/{index.html,app.js,styles.css,snapshot.fallback.json}
+  2. dist/kc-01-orbital-diorama-globe.html (single-file offline bundle)
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import time
+from typing import Any
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CONTENT_DIR = ROOT / "content"
+SRC_DIR = ROOT / "src"
+SCHEMA_PATH = ROOT / "schemas" / "lifecycle-arch-snapshot-v1.schema.json"
+DIST_DIR = ROOT / "dist"
+DIST_WEB = DIST_DIR / "web"
+
+JS_ORDER = [
+    "core.js",
+    "bindings.js",
+    "adapter.js",
+    "shapes.js",
+    "engine-3d.js",
+    "reader-ui.js",
+    "glossary-atlas.js",
+    "simulator.js",
+    "maturity-modal.js",
+    "app.js",
+]
+
+TOKEN_RE = re.compile(r"\{\{([a-zA-Z0-9_.\-]+)(?:\|([a-z]+)(?:\|([^}]*))?)?\}\}")
+VALID_FMTS = {"str", "num", "pct", "bool", "iso"}
+VALID_OPS = {"eq", "ne", "gt", "ge", "lt", "le"}
+VALID_SIM_KEYS = {"pcOffline", "g1Attack", "rollbackDrill"}
+
+SECRET_AND_PII_RES = [
+    ("external-url", re.compile(r"https?://", re.I)),
+    ("openai-or-anthropic-key", re.compile(r"sk-ant-|sk-[A-Za-z0-9]{20,}")),
+    ("google-api-key", re.compile(r"AIza[0-9A-Za-z_-]{20,}")),
+    ("github-token", re.compile(r"ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}")),
+    ("tailscale-key", re.compile(r"tskey-[A-Za-z0-9_-]{10,}")),
+    ("krw-balance", re.compile(r"KRW-\d+|₩\d+")),
+    ("email", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")),
+    ("kr-phone", re.compile(r"(?<!\d)01[0-9]-\d{3,4}-\d{4}(?!\d)")),
+    ("private-key", re.compile(r"-----BEGIN [A-Z ]*KEY-----")),
+    ("jwt", re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.")),
+    (
+        "academy-term",
+        re.compile(
+            r"\b(academy|education-dc-gang-a|student|dailyrecord|counseling|alimtalk)\b",
+            re.I,
+        ),
+    ),
+    ("non-korean-cjk", re.compile(r"[\u4e00-\u9fff\u3040-\u30ff]")),
+]
+
+
+def load_json(path: pathlib.Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def validate_against_schema(value: Any, schema: dict[str, Any], path: str = "$") -> list[str]:
+    errs: list[str] = []
+    if "const" in schema and value != schema["const"]:
+        errs.append(f"{path}: expected const {schema['const']!r}, got {value!r}")
+        return errs
+    if "enum" in schema and value not in schema["enum"]:
+        errs.append(f"{path}: value {value!r} not in enum {schema['enum']!r}")
+        return errs
+
+    stype = schema.get("type")
+    if stype is not None:
+        types = stype if isinstance(stype, list) else [stype]
+        ok = False
+        for t in types:
+            if t == "null" and value is None:
+                ok = True
+            elif t == "boolean" and isinstance(value, bool):
+                ok = True
+            elif t == "integer" and isinstance(value, int) and not isinstance(value, bool):
+                ok = True
+            elif t == "number" and isinstance(value, (int, float)) and not isinstance(value, bool):
+                ok = True
+            elif t == "string" and isinstance(value, str):
+                ok = True
+            elif t == "array" and isinstance(value, list):
+                ok = True
+            elif t == "object" and isinstance(value, dict):
+                ok = True
+        if not ok:
+            errs.append(f"{path}: expected type {types}, got {type(value).__name__}")
+            return errs
+
+    if value is None:
+        return errs
+
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if "minimum" in schema and value < schema["minimum"]:
+            errs.append(f"{path}: {value} < minimum {schema['minimum']}")
+        if "maximum" in schema and value > schema["maximum"]:
+            errs.append(f"{path}: {value} > maximum {schema['maximum']}")
+
+    if isinstance(value, str):
+        if "maxLength" in schema and len(value) > schema["maxLength"]:
+            errs.append(f"{path}: length {len(value)} > maxLength {schema['maxLength']}")
+        if "pattern" in schema and not re.search(schema["pattern"], value):
+            errs.append(f"{path}: {value!r} does not match pattern {schema['pattern']!r}")
+
+    if isinstance(value, list):
+        if "maxItems" in schema and len(value) > schema["maxItems"]:
+            errs.append(f"{path}: len {len(value)} > maxItems {schema['maxItems']}")
+        item_schema = schema.get("items")
+        if isinstance(item_schema, dict):
+            for idx, item in enumerate(value):
+                errs.extend(validate_against_schema(item, item_schema, f"{path}[{idx}]"))
+
+    if isinstance(value, dict):
+        props = schema.get("properties", {})
+        for req in schema.get("required", []):
+            if req not in value:
+                errs.append(f"{path}: missing required key {req!r}")
+        if schema.get("additionalProperties") is False:
+            extra = sorted(set(value.keys()) - set(props.keys()))
+            if extra:
+                errs.append(f"{path}: unexpected additionalProperties {extra}")
+        for k, v in value.items():
+            if k in props:
+                errs.extend(validate_against_schema(v, props[k], f"{path}.{k}"))
+    return errs
+
+
+def schema_has_path(schema: dict[str, Any], path_str: str) -> bool:
+    cur = schema
+    for part in path_str.split("."):
+        props = cur.get("properties")
+        if not isinstance(props, dict) or part not in props:
+            return False
+        cur = props[part]
+    return True
+
+
+def gate1_schema(snapshot: dict[str, Any], schema: dict[str, Any], nodes: list[dict], edges: list[dict], glossary: dict[str, dict], scenarios: dict[str, dict], metaphors: dict[str, Any]) -> None:
+    errs = validate_against_schema(snapshot, schema)
+    if errs:
+        raise SystemExit("GATE 1 FAIL (snapshot schema):\n  " + "\n  ".join(errs[:20]))
+    if not isinstance(nodes, list) or not nodes:
+        raise SystemExit("GATE 1 FAIL: nodes.json must be a non-empty list")
+    req_node_keys = {"id", "layer", "x", "y", "geom", "accent", "tour_order", "name", "shortTitle", "role", "liveMetric", "statusRules", "kpis", "plain", "trace", "evidence", "cli", "terms"}
+    for i, n in enumerate(nodes):
+        miss = req_node_keys - set(n.keys())
+        if miss:
+            raise SystemExit(f"GATE 1 FAIL: nodes[{i}] missing keys {sorted(miss)}")
+    for i, e in enumerate(edges):
+        for k in ("from", "to", "proto", "kind"):
+            if not isinstance(e.get(k), str) or not e[k]:
+                raise SystemExit(f"GATE 1 FAIL: edges[{i}] missing string {k}")
+    for term, entry in glossary.items():
+        for k in ("category", "short", "meaning", "example", "related"):
+            if k not in entry:
+                raise SystemExit(f"GATE 1 FAIL: glossary[{term!r}] missing {k}")
+    for sc_id, sc in scenarios.items():
+        if "code" not in sc or "title" not in sc or not isinstance(sc.get("steps"), list):
+            raise SystemExit(f"GATE 1 FAIL: scenarios[{sc_id!r}] invalid shape")
+    if not isinstance(metaphors.get("patterns"), list) or not metaphors["patterns"]:
+        raise SystemExit("GATE 1 FAIL: banned-metaphors.json missing patterns")
+
+
+def gate2_integrity(nodes: list[dict], edges: list[dict], glossary: dict[str, dict], scenarios: dict[str, dict]) -> None:
+    node_ids = {n["id"] for n in nodes}
+    gloss_keys = set(glossary.keys())
+
+    # Edge endpoints
+    for i, e in enumerate(edges):
+        if e["from"] not in node_ids or e["to"] not in node_ids:
+            raise SystemExit(f"GATE 2 FAIL: edge[{i}] references unknown node {e['from']}->{e['to']}")
+
+    # Node terms & glossary related
+    for n in nodes:
+        for t in n["terms"]:
+            if t not in gloss_keys:
+                raise SystemExit(f"GATE 2 FAIL: node {n['id']} term {t!r} missing from glossary.json")
+    for k, v in glossary.items():
+        for r in v["related"]:
+            if r not in gloss_keys:
+                raise SystemExit(f"GATE 2 FAIL: glossary {k!r} related {r!r} missing from glossary.json")
+
+    # Scenario references
+    for sc_id, sc in scenarios.items():
+        for idx, step in enumerate(sc["steps"]):
+            if step.get("node") and step["node"] not in node_ids:
+                raise SystemExit(f"GATE 2 FAIL: scenario {sc_id}[{idx}] unknown node {step['node']!r}")
+            for ae in step.get("activeNodes", []):
+                if ae not in node_ids:
+                    raise SystemExit(f"GATE 2 FAIL: scenario {sc_id}[{idx}] unknown activeNode {ae!r}")
+
+    # TERM_REGEX check (matches exact logic of reader-ui.js: longest-first prevents prefix shadowing)
+    sorted_terms = sorted(gloss_keys, key=len, reverse=True)
+    pattern = re.compile("(" + "|".join(re.escape(t) for t in sorted_terms) + ")")
+    for t in sorted_terms:
+        m = pattern.search(t)
+        if not m or m.group(1) != t:
+            raise SystemExit(f"GATE 2 FAIL: TERM_REGEX shadowing for {t!r} (matched {m.group(1) if m else None!r})")
+
+
+def gate3_bindings(nodes: list[dict], schema: dict[str, Any]) -> int:
+    count = 0
+    for n in nodes:
+        strings_to_check = [n["liveMetric"], n["evidence"].get("measured", ""), n["evidence"].get("projected", "")]
+        strings_to_check.extend(k.get("val", "") for k in n["kpis"])
+        for s in strings_to_check:
+            for m in TOKEN_RE.finditer(s):
+                p, fmt, _fb = m.group(1), m.group(2) or "str", m.group(3)
+                if fmt not in VALID_FMTS:
+                    raise SystemExit(f"GATE 3 FAIL: node {n['id']} unknown format {fmt!r} in {m.group(0)}")
+                if not schema_has_path(schema, p):
+                    raise SystemExit(f"GATE 3 FAIL: node {n['id']} binding path {p!r} not in snapshot schema")
+                count += 1
+        for r in n["statusRules"]:
+            if r.get("default") is True:
+                continue
+            w = r.get("when") or {}
+            op = w.get("op", "eq")
+            if op not in VALID_OPS:
+                raise SystemExit(f"GATE 3 FAIL: node {n['id']} invalid op {op!r}")
+            if "sim" in w:
+                if w["sim"] not in VALID_SIM_KEYS:
+                    raise SystemExit(f"GATE 3 FAIL: node {n['id']} invalid sim key {w['sim']!r}")
+            elif "path" in w:
+                if not schema_has_path(schema, w["path"]):
+                    raise SystemExit(f"GATE 3 FAIL: node {n['id']} statusRule path {w['path']!r} not in schema")
+                count += 1
+            else:
+                raise SystemExit(f"GATE 3 FAIL: node {n['id']} statusRule missing when.path or when.sim")
+    return count
+
+
+def gate4_safety(nodes: list[dict], glossary: dict[str, dict], scenarios: dict[str, dict], metaphors: dict[str, Any], bundled_html: str, bundled_js: str, css: str) -> None:
+    # Banned metaphors scoped strictly to prose JSON registries (Carbon SF-05)
+    prose_blobs = [
+        ("nodes.json", json.dumps(nodes, ensure_ascii=False)),
+        ("glossary.json", json.dumps(glossary, ensure_ascii=False)),
+        ("scenarios.json", json.dumps(scenarios, ensure_ascii=False)),
+    ]
+    for pat in metaphors["patterns"]:
+        rx = re.compile(pat["regex"])
+        for fname, blob in prose_blobs:
+            m = rx.search(blob)
+            if m:
+                raise SystemExit(f"GATE 4 FAIL (banned metaphor {pat['id']} in {fname}): matched {m.group(0)!r}")
+
+    # Zero external URLs / PII / secrets / KRW / Academy / non-Korean CJK in all built frontend outputs
+    for label, text in [("html", bundled_html), ("js", bundled_js), ("css", css)]:
+        for name, rx in SECRET_AND_PII_RES:
+            m = rx.search(text)
+            if m:
+                raise SystemExit(f"GATE 4 FAIL ({name} in built {label}): matched {m.group(0)[:40]!r}")
+
+
+def gate5_and_6(
+    js_paths: list[pathlib.Path],
+    bundled_js_path: pathlib.Path,
+    nodes: list[dict],
+    edges: list[dict],
+    glossary: dict[str, dict],
+    scenarios: dict[str, dict],
+    bindings_js: pathlib.Path,
+) -> None:
+    if len(nodes) != 16:
+        raise SystemExit(f"GATE 6 FAIL: expected 16 nodes, got {len(nodes)}")
+    if len(edges) != 26:
+        raise SystemExit(f"GATE 6 FAIL: expected 26 edges, got {len(edges)}")
+    if len(glossary) != 43:
+        raise SystemExit(f"GATE 6 FAIL: expected 43 glossary terms, got {len(glossary)}")
+    if sorted(scenarios.keys()) != ["S1", "S2", "S3", "S4", "S5", "S6"]:
+        raise SystemExit(f"GATE 6 FAIL: expected scenarios S1-S6, got {sorted(scenarios.keys())}")
+
+    # Single V8 pass: syntax-check every src/*.js + bundled app.js (Gate 5)
+    # and smoke-execute KC.bindings across all 16 nodes + Chaos simulator states (Gate 6).
+    combined = r"""
+const fs = require('fs');
+const vm = require('vm');
+const files = JSON.parse(process.argv[1]);
+for (const f of files) {
+  const code = fs.readFileSync(f, 'utf8');
+  new vm.Script(code, { filename: f });
+}
+const bindingsPath = process.argv[2];
+const nodesPath = process.argv[3];
+const snapPath = process.argv[4];
+const win = { KC: {} };
+win.window = win;
+vm.runInNewContext(fs.readFileSync(bindingsPath, 'utf8'), { window: win });
+const nodes = JSON.parse(fs.readFileSync(nodesPath, 'utf8'));
+const snap = JSON.parse(fs.readFileSync(snapPath, 'utf8'));
+const B = win.KC.bindings;
+const sims = [
+  { pcOffline: false, g1Attack: false, rollbackDrill: false },
+  { pcOffline: true, g1Attack: true, rollbackDrill: true }
+];
+for (const n of nodes) {
+  const lm = B.renderTemplate(n.liveMetric, snap);
+  if (!lm || lm.includes('{{')) throw new Error('Unresolved liveMetric on ' + n.id + ': ' + lm);
+  const kpis = B.evalKpis(n, snap);
+  if (kpis.length !== n.kpis.length) throw new Error('KPI count mismatch on ' + n.id);
+  for (const k of kpis) if (k.val.includes('{{')) throw new Error('Unresolved KPI on ' + n.id + ': ' + k.val);
+  const ev = B.evalEvidence(n, snap);
+  if (ev.measured.includes('{{') || ev.projected.includes('{{')) throw new Error('Unresolved evidence on ' + n.id);
+  for (const sim of sims) {
+    const st = B.evalStatus(n, snap, sim);
+    if (!st.kind || !st.label) throw new Error('Invalid status on ' + n.id);
+  }
+}
+console.log('GATES_5_6_OK:' + files.length + ':' + nodes.length);
+"""
+    all_files = [str(p) for p in [*js_paths, bundled_js_path]]
+    res = subprocess.run(
+        [
+            "node",
+            "-e",
+            combined,
+            json.dumps(all_files),
+            str(bindings_js),
+            str(CONTENT_DIR / "nodes.json"),
+            str(CONTENT_DIR / "snapshot.fallback.json"),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0 or f"GATES_5_6_OK:{len(all_files)}:16" not in res.stdout:
+        raise SystemExit(f"GATE 5/6 FAIL:\n{res.stdout}\n{res.stderr}")
+
+
+def escape_script_json(obj: Any) -> str:
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true", help="Run all 6 gates without leaving temp artifacts")
+    args = ap.parse_args()
+
+    t0 = time.perf_counter()
+    schema = load_json(SCHEMA_PATH)
+    nodes = load_json(CONTENT_DIR / "nodes.json")
+    edges = load_json(CONTENT_DIR / "edges.json")
+    glossary = load_json(CONTENT_DIR / "glossary.json")
+    scenarios = load_json(CONTENT_DIR / "scenarios.json")
+    metaphors = load_json(CONTENT_DIR / "banned-metaphors.json")
+    snapshot = load_json(CONTENT_DIR / "snapshot.fallback.json")
+
+    css = (SRC_DIR / "styles.css").read_text(encoding="utf-8")
+    tpl = (SRC_DIR / "index.template.html").read_text(encoding="utf-8")
+
+    # Hydrate window.KC.data before core.js executes
+    registry_preamble = (
+        "(function(w){w.KC=w.KC||{};w.KC.data={"
+        + f"GLOSSARY:{json.dumps(glossary, ensure_ascii=False, separators=(',', ':'))},"
+        + f"NODES:{json.dumps(nodes, ensure_ascii=False, separators=(',', ':'))},"
+        + f"EDGES:{json.dumps(edges, ensure_ascii=False, separators=(',', ':'))},"
+        + f"SCENARIOS:{json.dumps(scenarios, ensure_ascii=False, separators=(',', ':'))}"
+        + "};})(window);\n"
+    )
+    js_paths = [SRC_DIR / name for name in JS_ORDER]
+    bundled_js = registry_preamble + "\n".join(p.read_text(encoding="utf-8") for p in js_paths)
+
+    snap_embedded = escape_script_json(snapshot)
+    web_html = (
+        tpl.replace("{{STYLE_BLOCK}}", '<link rel="stylesheet" href="/styles.css">')
+        .replace("{{SNAPSHOT_JSON}}", snap_embedded)
+        .replace("{{SCRIPT_BLOCK}}", '<script defer src="/app.js"></script>')
+    )
+    offline_html = (
+        tpl.replace("{{STYLE_BLOCK}}", f"<style>\n{css}\n</style>")
+        .replace("{{SNAPSHOT_JSON}}", snap_embedded)
+        .replace("{{SCRIPT_BLOCK}}", "<script>\n" + bundled_js.replace("</script", "<\\/script") + "\n</script>")
+    )
+
+    # Execute Gates 1-4 before writing dist
+    gate1_schema(snapshot, schema, nodes, edges, glossary, scenarios, metaphors)
+    gate2_integrity(nodes, edges, glossary, scenarios)
+    bindings_checked = gate3_bindings(nodes, schema)
+    gate4_safety(nodes, glossary, scenarios, metaphors, offline_html, bundled_js, css)
+
+    # Emit outputs
+    DIST_WEB.mkdir(parents=True, exist_ok=True)
+    (DIST_WEB / "index.html").write_text(web_html, encoding="utf-8")
+    (DIST_WEB / "app.js").write_text(bundled_js, encoding="utf-8")
+    (DIST_WEB / "styles.css").write_text(css, encoding="utf-8")
+    (DIST_WEB / "snapshot.fallback.json").write_text(json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    offline_path = DIST_DIR / "kc-01-orbital-diorama-globe.html"
+    offline_path.write_text(offline_html, encoding="utf-8")
+
+    # Execute Gates 5-6 on emitted artifacts
+    gate5_and_6(js_paths, DIST_WEB / "app.js", nodes, edges, glossary, scenarios, SRC_DIR / "bindings.js")
+
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    schema_sha = hashlib.sha256(SCHEMA_PATH.read_bytes()).hexdigest()[:16]
+    print(
+        json.dumps(
+            {
+                "status": "ok",
+                "elapsed_ms": round(elapsed_ms, 1),
+                "gates_passed": 6,
+                "nodes": len(nodes),
+                "edges": len(edges),
+                "glossary_terms": len(glossary),
+                "scenarios": len(scenarios),
+                "bindings_verified": bindings_checked,
+                "schema_sha256_prefix": schema_sha,
+                "outputs": {
+                    "web_index_bytes": len(web_html.encode("utf-8")),
+                    "web_app_js_bytes": len(bundled_js.encode("utf-8")),
+                    "web_styles_css_bytes": len(css.encode("utf-8")),
+                    "offline_html_bytes": len(offline_html.encode("utf-8")),
+                },
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

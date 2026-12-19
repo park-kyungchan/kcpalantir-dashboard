@@ -1,0 +1,500 @@
+{
+  "S1": {
+    "code": "S1",
+    "title": "정상 다중 에이전트 파이프라인 (요청 -> 충돌 차단 -> PC 오프로드 -> 머지·배포)",
+    "steps": [
+      {
+        "node": "session-a-forest-keeper",
+        "nodes": [
+          "owner-portal",
+          "session-a-forest-keeper",
+          "pg17-corpus-work"
+        ],
+        "edges": [
+          [
+            "owner-portal",
+            "session-a-forest-keeper"
+          ],
+          [
+            "session-a-forest-keeper",
+            "pg17-corpus-work"
+          ]
+        ],
+        "color": "#38bdf8",
+        "title": "1. 사용자 요청 접수 및 PG17 기록",
+        "desc": "소유자 지시가 들어오면 PreInvocation 훅이 ap request를 호출해 PG17 heads(request)·history·action_log(actor_trust=\"uid\")에 원문을 저장합니다."
+      },
+      {
+        "node": "session-b-exec-lead",
+        "nodes": [
+          "session-a-forest-keeper",
+          "session-b-exec-lead",
+          "quota-pool-router",
+          "pg17-corpus-work"
+        ],
+        "edges": [
+          [
+            "session-a-forest-keeper",
+            "session-b-exec-lead"
+          ],
+          [
+            "session-b-exec-lead",
+            "quota-pool-router"
+          ],
+          [
+            "quota-pool-router",
+            "pg17-corpus-work"
+          ]
+        ],
+        "color": "#38bdf8",
+        "title": "2. SQL 브리핑·충돌 검사·크레딧풀 선택",
+        "desc": "Execution Lead가 ap status --sql-brief(612.6ms)와 sql_write_set_overlap으로 파일 충돌 unit 병렬 실행을 차단하고, sql_route_model이 quota-agy(88%)를 선택합니다."
+      },
+      {
+        "node": "local-pc-workers",
+        "nodes": [
+          "session-b-exec-lead",
+          "vps-control-host",
+          "local-pc-workers"
+        ],
+        "edges": [
+          [
+            "session-b-exec-lead",
+            "local-pc-workers"
+          ],
+          [
+            "vps-control-host",
+            "local-pc-workers"
+          ]
+        ],
+        "color": "#2dd4bf",
+        "title": "3. 독립 worktree 구현 및 22 CPU Local PC 오프로드",
+        "desc": "워커가 독립 Git worktree에서 수정 후 ap check를 호출하면 sql_check_host가 Local PC(22 CPU) 온라인을 확인하고 cargo clippy/test를 오프로드해 VPS 부하를 낮게 유지합니다."
+      },
+      {
+        "node": "work54-criteria",
+        "nodes": [
+          "session-b-exec-lead",
+          "work54-criteria",
+          "pg17-corpus-work"
+        ],
+        "edges": [
+          [
+            "session-b-exec-lead",
+            "work54-criteria"
+          ],
+          [
+            "work54-criteria",
+            "pg17-corpus-work"
+          ]
+        ],
+        "color": "#34d399",
+        "title": "4. 독립 리뷰 및 work@54 G1 검증 통과",
+        "desc": "작성자가 아닌 독립 리뷰 세션이 diff를 검토한 뒤 ap review close를 실행하면, work@54 submission_criteria가 subject_required·session_required·writer_cannot_review를 검증하고 accept를 기록합니다."
+      },
+      {
+        "node": "github-ci-deliver",
+        "nodes": [
+          "session-b-exec-lead",
+          "github-ci-deliver",
+          "ap-orchestrate",
+          "vps-control-host",
+          "local-pc-workers"
+        ],
+        "edges": [
+          [
+            "session-b-exec-lead",
+            "github-ci-deliver"
+          ],
+          [
+            "github-ci-deliver",
+            "ap-orchestrate"
+          ],
+          [
+            "ap-orchestrate",
+            "github-ci-deliver"
+          ],
+          [
+            "github-ci-deliver",
+            "vps-control-host"
+          ],
+          [
+            "github-ci-deliver",
+            "local-pc-workers"
+          ]
+        ],
+        "color": "#e5b869",
+        "title": "5. GitHub CI 병합 및 Automate 연쇄 배포",
+        "desc": "GitHub CI 통과 후 main에 병합되면 unit_merged 이벤트가 deliver-run-on-merge 규칙을 발화해 ap-deliver.service가 VPS·PC에 바이너리를 설치하고 SHA-256을 역검증합니다."
+      }
+    ]
+  },
+  "S2": {
+    "code": "S2",
+    "title": "Fail-Closed 가드레일 거부 및 자가 복구",
+    "steps": [
+      {
+        "node": "work54-criteria",
+        "nodes": [
+          "session-b-exec-lead",
+          "work54-criteria"
+        ],
+        "edges": [
+          [
+            "session-b-exec-lead",
+            "work54-criteria"
+          ]
+        ],
+        "color": "#fb7185",
+        "bounce": true,
+        "title": "1. 자체 리뷰 시도 -> writer_cannot_review 거부",
+        "desc": "코드 작성 세션이 직접 close_unit_review를 호출하면 PG17 submission_criteria가 $session IN $unit.writers 조건을 탐지해 쓰기 없이 outcome=\"refused\"로 차단합니다."
+      },
+      {
+        "node": "work54-criteria",
+        "nodes": [
+          "session-b-exec-lead",
+          "work54-criteria",
+          "pg17-corpus-work"
+        ],
+        "edges": [
+          [
+            "session-b-exec-lead",
+            "work54-criteria"
+          ],
+          [
+            "work54-criteria",
+            "pg17-corpus-work"
+          ]
+        ],
+        "color": "#fb7185",
+        "bounce": true,
+        "title": "2. 고아 리뷰 및 중복 요청 -> subject_required / request_id_reused",
+        "desc": "unit과 intent를 모두 누락한 리뷰는 subject_required로 거부되고, 동일 request_id 재전송은 request_id_reused로 차단되어 중복 쓰기가 0건으로 유지됩니다."
+      },
+      {
+        "node": "ap-watch-archive",
+        "nodes": [
+          "ap-watch-archive",
+          "pg17-corpus-work"
+        ],
+        "edges": [
+          [
+            "ap-watch-archive",
+            "pg17-corpus-work"
+          ]
+        ],
+        "color": "#f59e0b",
+        "bounce": true,
+        "title": "3. 미승인 삭제 및 Standing Hold 보호 차단",
+        "desc": "owner_word(act_class=deletion) 없이 ap-archive prune을 시도하면 word_not_granted로 거부되며, standing hold(act-rq-ef1b89b7) effect_matches 대상 디렉터리는 삭제 대상에서 자동 제외됩니다."
+      },
+      {
+        "node": "session-b-exec-lead",
+        "nodes": [
+          "work54-criteria",
+          "session-b-exec-lead",
+          "session-a-forest-keeper"
+        ],
+        "edges": [
+          [
+            "session-b-exec-lead",
+            "work54-criteria"
+          ],
+          [
+            "session-a-forest-keeper",
+            "session-b-exec-lead"
+          ]
+        ],
+        "color": "#34d399",
+        "title": "4. 2회 수리 한도(Hard 2-Repair Stop) 및 설계 재검토 전환",
+        "desc": "동일 PR이 repair == 2에 도달하면 반복 패치를 중단하고 ont action apply ask_question을 기록해 Lead와 소유자의 설계 재검토로 전환합니다."
+      }
+    ]
+  },
+  "S3": {
+    "code": "S3",
+    "title": "PC 오프라인 우회, 예산 Hold 및 ap-door 커널 권한 경계",
+    "steps": [
+      {
+        "node": "local-pc-workers",
+        "nodes": [
+          "vps-control-host",
+          "local-pc-workers",
+          "github-ci-deliver"
+        ],
+        "edges": [
+          [
+            "vps-control-host",
+            "local-pc-workers"
+          ],
+          [
+            "session-b-exec-lead",
+            "github-ci-deliver"
+          ]
+        ],
+        "color": "#f59e0b",
+        "title": "1. Local PC 오프라인 감지 -> GitHub CI 우회",
+        "desc": "Local PC가 절전·단절(pc_unreachable)되면 sql_check_host가 오프라인을 판정해 2 vCPU VPS에 병렬 cargo를 쌓지 않고 GitHub CI로 검증을 우회합니다."
+      },
+      {
+        "node": "quota-pool-router",
+        "nodes": [
+          "session-b-exec-lead",
+          "quota-pool-router",
+          "pg17-corpus-work"
+        ],
+        "edges": [
+          [
+            "session-b-exec-lead",
+            "quota-pool-router"
+          ],
+          [
+            "quota-pool-router",
+            "pg17-corpus-work"
+          ]
+        ],
+        "color": "#fb7185",
+        "title": "2. Standing Hold에 의한 유료 API 직접 소진 차단",
+        "desc": "상시 hold(act-rq-5803d722, 월 $90 Batch 전용 한도)가 인터랙티브 과금 키 사용을 차단하고, sql_route_model이 quota-agy(88%) 경로를 유지합니다."
+      },
+      {
+        "node": "ap-door-auth",
+        "nodes": [
+          "local-pc-workers",
+          "ap-orchestrate",
+          "ap-door-auth",
+          "work54-criteria"
+        ],
+        "edges": [
+          [
+            "local-pc-workers",
+            "ap-door-auth"
+          ],
+          [
+            "ap-orchestrate",
+            "ap-door-auth"
+          ],
+          [
+            "ap-door-auth",
+            "work54-criteria"
+          ]
+        ],
+        "color": "#2dd4bf",
+        "title": "3. ap-door SO_PEERCRED 커널 UID 검증 및 최소 권한",
+        "desc": "ap-orchestrate(uid:970)와 ap-stages(uid:971)가 /run/ap-door/door.sock에 접속하면 커널 SO_PEERCRED가 실제 UID를 판독해 grants 범위 외 머지·관리 액션을 거부합니다."
+      }
+    ]
+  },
+  "S4": {
+    "code": "S4",
+    "title": "PG17 리허설 -> 무중단 컷오버 -> 48h DDL Freeze -> 비상 롤백 경로",
+    "steps": [
+      {
+        "node": "pg17-corpus-work",
+        "nodes": [
+          "sqlite-rollback",
+          "pg17-corpus-work",
+          "pg17-backups"
+        ],
+        "edges": [
+          [
+            "pg17-corpus-work",
+            "sqlite-rollback"
+          ],
+          [
+            "pg17-corpus-work",
+            "pg17-backups"
+          ]
+        ],
+        "color": "#e5b869",
+        "title": "1. ap-store-rehearse 35/35 SQL + 4/4 CLI 사전 검증",
+        "desc": "work.sqlite 사본으로 463개 DDL을 설치하고 6개 핵심 테이블을 복사해 history_sha256 100% 일치, 35/35 SQL 함수 및 4/4 CLI 성능 기준(ap status --sql-brief 612.6ms, 4.4배)을 통과했습니다."
+      },
+      {
+        "node": "schema-freeze-guard",
+        "nodes": [
+          "pg17-corpus-work",
+          "schema-freeze-guard",
+          "vps-control-host"
+        ],
+        "edges": [
+          [
+            "schema-freeze-guard",
+            "pg17-corpus-work"
+          ],
+          [
+            "vps-control-host",
+            "pg17-corpus-work"
+          ]
+        ],
+        "color": "#34d399",
+        "title": "2. 무중단 컷오버 완료 및 48시간 schema-freeze.json 잠금",
+        "desc": "ap-store-cutover가 sequence_drift 0건을 확인한 뒤 backend.json을 postgresql로 전환하고, 2026-12-21T06:53:31Z까지 work DDL을 잠그는 schema-freeze.json을 원자적으로 기록했습니다."
+      },
+      {
+        "node": "sqlite-rollback",
+        "nodes": [
+          "pg17-corpus-work",
+          "sqlite-rollback",
+          "pg17-backups"
+        ],
+        "edges": [
+          [
+            "pg17-corpus-work",
+            "sqlite-rollback"
+          ],
+          [
+            "pg17-corpus-work",
+            "pg17-backups"
+          ]
+        ],
+        "color": "#f59e0b",
+        "title": "3. 동결 work.sqlite(443.5 MB) 대기 및 15분 핫 덤프 운용",
+        "desc": "48시간 soak 중 이상 발생 시 REPEATABLE READ 스냅샷으로 work.sqlite에 즉시 복원할 수 있으며, 평시에는 ap-pg-dump-hot이 15분마다 56.5 MB 로컬 백업을 유지합니다."
+      }
+    ]
+  },
+  "S5": {
+    "code": "S5",
+    "title": "자가개선(RSI) 루프: Automate 규칙 + 통합 텔레메트리 + 50% 할인 Vertex Batch",
+    "steps": [
+      {
+        "node": "ap-orchestrate",
+        "nodes": [
+          "github-ci-deliver",
+          "ap-orchestrate",
+          "ap-door-auth"
+        ],
+        "edges": [
+          [
+            "github-ci-deliver",
+            "ap-orchestrate"
+          ],
+          [
+            "ap-orchestrate",
+            "ap-door-auth"
+          ],
+          [
+            "ap-orchestrate",
+            "github-ci-deliver"
+          ]
+        ],
+        "color": "#2dd4bf",
+        "title": "1. 7개 Automate 규칙 이벤트 연쇄 실행",
+        "desc": "unit_merged -> deliver:run, merge_installed -> unit:used, wave_exception -> lead:start 등 7개 규칙이 결정론적으로 동작하며 Wave 2b에서 PG17 automation_rule 객체와 동기화됩니다."
+      },
+      {
+        "node": "pg17-corpus-work",
+        "nodes": [
+          "work54-criteria",
+          "pg17-corpus-work",
+          "data-diode-feed",
+          "owner-portal"
+        ],
+        "edges": [
+          [
+            "work54-criteria",
+            "pg17-corpus-work"
+          ],
+          [
+            "pg17-corpus-work",
+            "data-diode-feed"
+          ],
+          [
+            "data-diode-feed",
+            "owner-portal"
+          ]
+        ],
+        "color": "#38bdf8",
+        "title": "2. 통합 텔레메트리 보강 (Wave 2b PR #1)",
+        "desc": "현재 0%인 action_log.elapsed_ms와 AGY 도구 호출 수, 92.2%($102.09) 누락된 Batch 비용을 통합 계측하고 record_check_run(64.4%) 노이즈를 분리합니다."
+      },
+      {
+        "node": "quota-pool-router",
+        "nodes": [
+          "quota-pool-router",
+          "pg17-corpus-work",
+          "session-b-exec-lead"
+        ],
+        "edges": [
+          [
+            "quota-pool-router",
+            "pg17-corpus-work"
+          ],
+          [
+            "session-b-exec-lead",
+            "quota-pool-router"
+          ]
+        ],
+        "color": "#a78bfa",
+        "title": "3. 비-PII 실패 트레이스 -> 50% 할인 Vertex Batch 평가",
+        "desc": "실패·수리된 비-PII 실행 이력을 평가 세트로 모아 50% 할인 Vertex Batch(gemini-helium <11m, 난이도 상향 gemini-4-neon)로 검증하고 결과를 다음 Wave 계획에 반영합니다."
+      }
+    ]
+  },
+  "S6": {
+    "code": "S6",
+    "title": "운영 안전망: 세션 로테이션 · ap-watch 컴플라이언스 · ap-archive 디스크 회수",
+    "steps": [
+      {
+        "node": "session-b-exec-lead",
+        "nodes": [
+          "session-b-exec-lead",
+          "session-a-forest-keeper",
+          "pg17-corpus-work"
+        ],
+        "edges": [
+          [
+            "session-a-forest-keeper",
+            "session-b-exec-lead"
+          ],
+          [
+            "session-a-forest-keeper",
+            "pg17-corpus-work"
+          ]
+        ],
+        "color": "#38bdf8",
+        "title": "1. Lead 세션 한도 도달 시 안전한 로테이션",
+        "desc": "Execution Lead가 150 msg 또는 4 PR 한도에 도달하면 CHECKPOINT·KICKOFF·ledger.json을 남기고 새 세션으로 교체해 일일 374~524M cache_read_tokens 폭증을 막습니다."
+      },
+      {
+        "node": "ap-watch-archive",
+        "nodes": [
+          "ap-watch-archive",
+          "pg17-corpus-work"
+        ],
+        "edges": [
+          [
+            "ap-watch-archive",
+            "pg17-corpus-work"
+          ]
+        ],
+        "color": "#2dd4bf",
+        "title": "2. ap-watch 비밀키 유출·컴플라이언스 주기 감시",
+        "desc": "watch:transcripts가 비밀키 노출을 탐지해 owner_word(secret_removal)로 268.6 MB를 정리했고, watch:compliance가 고아 리뷰와 금지된 xhigh 실행을 감시합니다."
+      },
+      {
+        "node": "ap-watch-archive",
+        "nodes": [
+          "ap-watch-archive",
+          "vps-control-host",
+          "pg17-backups"
+        ],
+        "edges": [
+          [
+            "ap-watch-archive",
+            "vps-control-host"
+          ],
+          [
+            "pg17-corpus-work",
+            "pg17-backups"
+          ]
+        ],
+        "color": "#e5b869",
+        "title": "3. ap-archive GPG 복구 검증(ab6d3730) 및 rebuildable 정리(ef9f0c27)",
+        "desc": "session-records(ab6d3730, 538.8 MB)는 GPG 업로드 및 복구 검증 후 closed 되었고, 30개 오래된 node_modules(ef9f0c27, 2.19 GiB)는 lockfile 재빌드 가능 등급으로 승인되어 안전하게 회수합니다."
+      }
+    ]
+  }
+}

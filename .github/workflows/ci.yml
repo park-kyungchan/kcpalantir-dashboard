@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build dashboard & run all 6 gates
+        run: python3 scripts/build-dashboard.py --check
+      - name: Run node --check on every module & bundled output
+        run: |
+          for f in src/*.js dist/web/app.js worker/src/index.js; do
+            node --check "$f"
+          done
+      - name: Run Cloudflare Worker unit tests
+        run: node worker/test_worker.mjs

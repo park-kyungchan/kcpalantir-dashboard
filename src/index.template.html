@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>kcpalantir.tech · LifeCycle 3D Orbital Architecture Observatory (v2)</title>
+{{STYLE_BLOCK}}
+</head>
+<body>
+
+<canvas id="orbital-canvas" aria-label="LifeCycle Platform 3D Orbital Architecture Visualization"></canvas>
+<div class="viewport-hairlines" aria-hidden="true"></div>
+
+<!-- Top Floating Status & Utility Bar -->
+<header class="hud-top">
+  <div class="hud-strip" role="status" aria-live="polite">
+    <div class="brand-mark">
+      <span class="brand-orb" aria-hidden="true"></span>
+      <span class="brand-title">kcpalantir.tech</span>
+    </div>
+    <span class="live-chip" id="hud-live-chip">
+      <span class="live-dot" aria-hidden="true"></span>
+      <span id="hud-live-label">PG17 LIVE · work@54</span>
+    </span>
+    <span class="meta-sep" aria-hidden="true"></span>
+    <span class="meta-clock" id="hud-clock">MEASURED · --</span>
+  </div>
+
+  <nav class="hud-actions" aria-label="주요 도구">
+    <button class="util-btn" id="btn-atlas" type="button" title="전체 프로그래밍 용어 지도 열기 (단축키 /)">
+      <span>용어 지도</span>
+      <span class="mastery-pill" id="hud-mastery-count">0/43</span>
+      <span class="util-kbd">/</span>
+    </button>
+    <button class="util-btn" id="btn-maturity" type="button" title="카운터 메트릭 KPI 및 PG17 실측 진단">
+      <span>KPI · 진단</span>
+    </button>
+    <button class="util-btn" id="btn-labels" type="button" aria-pressed="false" title="3D 노드 이름 전체 표시 켜기/끄기">
+      <span>이름 표시</span>
+    </button>
+    <button class="util-btn" id="btn-theme" type="button" title="관측실(Dark) / 제도판(Light) 전환">
+      <span id="theme-label">제도판</span>
+    </button>
+  </nav>
+</header>
+
+<!-- Term Highlight Canvas Indicator -->
+<div class="term-banner" id="term-banner" role="status">
+  <span>용어 강조 중: <strong id="tb-term"></strong> · 작동 노드 <span id="tb-count">0</span>곳 표시</span>
+  <button type="button" id="tb-clear">해제</button>
+</div>
+
+<!-- Magnetic Hover Nameplate -->
+<aside class="hover-plate" id="hover-plate" aria-hidden="true">
+  <div class="hp-meta">
+    <span class="hp-layer" id="hp-layer">L3 제어</span>
+    <span class="hp-status" id="hp-status">✔ 정상</span>
+  </div>
+  <div class="hp-name" id="hp-name"></div>
+  <div class="hp-role" id="hp-role"></div>
+  <div class="hp-metric"><span class="hp-metric-tag">MEASURED</span><span id="hp-metric-val"></span></div>
+  <div class="hp-hint"><span>클릭하여 단계별 원리 · 용어 학습 열기</span><span>→</span></div>
+</aside>
+
+<!-- Floating Editorial Reading Stage -->
+<aside class="reading-stage" id="reading-stage" aria-label="선택된 노드 상세 학습 패널" aria-hidden="true">
+  <div class="rs-head">
+    <div class="rs-topbar">
+      <div class="rs-badges" id="rs-badges"></div>
+      <div class="rs-actions">
+        <button type="button" class="rs-btn" id="btn-rs-wide" aria-pressed="false">집중 읽기</button>
+        <button type="button" class="rs-btn" id="btn-rs-close">닫기 (Esc)</button>
+      </div>
+    </div>
+    <h2 class="rs-title" id="rs-title"></h2>
+    <p class="rs-subtitle" id="rs-subtitle"></p>
+    <div class="rs-kpis" id="rs-kpis"></div>
+    <div class="rs-tabs" role="tablist" aria-label="단계별 설명 깊이">
+      <button type="button" class="rs-tab is-active" data-rtab="1" role="tab" aria-selected="true">
+        <span class="rs-tab-num">1</span><span>쉬운 원리</span>
+      </button>
+      <button type="button" class="rs-tab" data-rtab="2" role="tab" aria-selected="false">
+        <span class="rs-tab-num">2</span><span>작동 순서</span>
+      </button>
+      <button type="button" class="rs-tab" data-rtab="3" role="tab" aria-selected="false">
+        <span class="rs-tab-num">3</span><span id="rs-tab3-label">핵심 용어</span>
+      </button>
+    </div>
+    <div class="rs-progress-track" aria-hidden="true"><div class="rs-progress-fill" id="rs-progress-fill"></div></div>
+  </div>
+  <div class="rs-body" id="rs-body"></div>
+  <div class="rs-tour-foot" id="rs-tour-foot"></div>
+</aside>
+
+<!-- Bottom Center Spatial Control Capsule -->
+<div class="bottom-dock">
+  <div class="scenario-bar" id="scenario-bar" role="region" aria-label="시나리오 단계 제어">
+    <span class="sc-step-badge" id="sc-step-badge">S1 · 1/6</span>
+    <div class="sc-body">
+      <div class="sc-title" id="sc-title"></div>
+      <div class="sc-desc" id="sc-desc"></div>
+    </div>
+    <div class="sc-controls">
+      <button type="button" class="sc-icon-btn" id="btn-sc-prev" title="이전 단계 (←)">◀</button>
+      <button type="button" class="sc-icon-btn" id="btn-sc-play" title="재생/일시정지 (Space)">❚❚</button>
+      <button type="button" class="sc-icon-btn" id="btn-sc-next" title="다음 단계 (→)">▶</button>
+      <button type="button" class="sc-open-btn" id="btn-sc-open">현재 노드 원리</button>
+    </div>
+  </div>
+
+  <div class="control-capsule" role="toolbar" aria-label="공간 및 시나리오 제어">
+    <div class="cap-group" role="group" aria-label="시나리오 모드">
+      <button type="button" class="cap-btn is-active" data-mode="LIVE">LIVE</button>
+      <button type="button" class="cap-btn" data-mode="S1" title="정상 다중 에이전트 파이프라인">S1</button>
+      <button type="button" class="cap-btn" data-mode="S2" title="Fail-Closed 거부 및 자가 복구">S2</button>
+      <button type="button" class="cap-btn" data-mode="S3" title="PC 오프라인 우회 및 권한 경계">S3</button>
+      <button type="button" class="cap-btn" data-mode="S4" title="PG17 리허설 · 컷오버 · 48h Freeze · 롤백">S4</button>
+      <button type="button" class="cap-btn" data-mode="S5" title="Automate 규칙 · 통합 텔레메트리 · 50% 할인 Batch">S5</button>
+      <button type="button" class="cap-btn" data-mode="S6" title="세션 로테이션 · ap-watch · ap-archive">S6</button>
+    </div>
+
+    <span class="cap-sep" aria-hidden="true"></span>
+
+    <div class="spread-box">
+      <label class="spread-label" for="spread-slider">공간 펼치기</label>
+      <input id="spread-slider" class="spread-slider" type="range" min="0" max="100" value="60" aria-label="노드 공간 간격 조절">
+      <span class="spread-val" id="spread-val">60%</span>
+    </div>
+
+    <span class="cap-sep" aria-hidden="true"></span>
+
+    <div class="cap-group" role="group" aria-label="카메라 프리셋">
+      <button type="button" class="cap-btn is-preset" data-preset="WIDE" title="넓은 기본 시점 (단축키 0)">전체</button>
+      <button type="button" class="cap-btn is-preset" data-preset="L3" title="상단 제어 · 인터페이스 계층">L3</button>
+      <button type="button" class="cap-btn is-preset" data-preset="L2" title="중단 실행 · 검증 · 정책 계층">L2</button>
+      <button type="button" class="cap-btn is-preset" data-preset="L1" title="하단 저장 · 잠금 · 백업 계층">L1</button>
+    </div>
+
+    <span class="cap-sep" aria-hidden="true"></span>
+
+    <div class="chaos-wrap">
+      <button type="button" class="chaos-trigger" id="btn-chaos-pop" aria-expanded="false">
+        <span>장애 시뮬레이션</span>
+        <span id="chaos-count" style="font-family:var(--font-mono);font-size:10.5px;"></span>
+      </button>
+      <div class="chaos-popover" id="chaos-popover" role="dialog" aria-label="장애 시뮬레이션 토글">
+        <div class="chaos-pop-head">
+          <span>실시간 조건부 시뮬레이션 (읽기 전용)</span>
+          <span style="font-family:var(--font-mono);">What-If</span>
+        </div>
+        <button type="button" class="chaos-item" id="sim-pc">
+          <span>
+            <span class="chaos-item-title">✖ PC Offline (pc_unreachable)</span>
+            <span class="chaos-item-sub">Local PC 단절 시 GitHub CI 우회 경로 표시</span>
+          </span>
+          <span class="chaos-pill" id="sim-pc-state">OFF</span>
+        </button>
+        <button type="button" class="chaos-item" id="sim-g1">
+          <span>
+            <span class="chaos-item-title">✖ G1 Refusal (submission_criteria)</span>
+            <span class="chaos-item-sub">자체 리뷰·고아 리뷰 거부 동작 시각화</span>
+          </span>
+          <span class="chaos-pill" id="sim-g1-state">OFF</span>
+        </button>
+        <button type="button" class="chaos-item" id="sim-rb">
+          <span>
+            <span class="chaos-item-title">◐ PG17 Rollback (48h Soak)</span>
+            <span class="chaos-item-sub">REPEATABLE READ SQLite 비상 복원 경로</span>
+          </span>
+          <span class="chaos-pill" id="sim-rb-state">OFF</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Subtle Micro-Footer -->
+<footer class="micro-footer">
+  <span>kcpalantir.tech · 읽기 전용 아키텍처 시각화 · 0-LLM 토큰 갱신 지원</span>
+  <button type="button" class="kbd-help-btn" id="btn-kbd" title="키보드 단축키 및 노드 목록 (?)">?</button>
+</footer>
+
+<!-- Floating Inline-Term Hover Tooltip -->
+<div class="term-tooltip" id="term-tooltip" role="tooltip"></div>
+
+<!-- Global Concept Atlas Modal -->
+<div class="modal-backdrop" id="modal-atlas" role="dialog" aria-modal="true" aria-labelledby="atlas-heading">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title" id="atlas-heading">프로그래밍 · LifeCycle 핵심 용어 지도 (Concept Atlas)</h2>
+        <p class="modal-sub" id="atlas-sub">비유 없이 문자 그대로의 뜻과 이 호스트의 실제 예시를 확인하고, 각 용어가 쓰이는 3D 노드로 바로 이동합니다.</p>
+      </div>
+      <button type="button" class="rs-btn" id="btn-atlas-close">닫기 (Esc)</button>
+    </div>
+    <div class="modal-toolbar">
+      <input type="search" id="atlas-search" class="atlas-search" placeholder="영문 용어, 한국어 설명, 명령어 검색... (예: SO_PEERCRED, DDL, SSE)" aria-label="용어 검색">
+      <div class="cat-pills" id="atlas-cats"></div>
+    </div>
+    <div class="modal-body">
+      <div class="atlas-grid" id="atlas-grid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Palantir Maturity & RSI Diagnostic Modal -->
+<div class="modal-backdrop" id="modal-maturity" role="dialog" aria-modal="true" aria-labelledby="mat-heading">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title" id="mat-heading">Opus S3 카운터 메트릭 KPI 및 PG17 실측 진단</h2>
+        <p class="modal-sub">자기채점 주관 비율 없이 결정론적 대응 지표(counter-metric-paired KPI)와 PG17 실측 증빙만 표시합니다.</p>
+      </div>
+      <button type="button" class="rs-btn" id="btn-mat-close">닫기 (Esc)</button>
+    </div>
+    <div class="modal-body" id="maturity-body"></div>
+  </div>
+</div>
+
+<!-- Keyboard & Quick Node Jump Modal -->
+<div class="modal-backdrop" id="modal-kbd" role="dialog" aria-modal="true" aria-labelledby="kbd-heading">
+  <div class="modal-sheet narrow">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title" id="kbd-heading">키보드 단축키 및 16개 노드 바로가기</h2>
+        <p class="modal-sub">마우스 드래그(회전), Shift+드래그(이동), 휠(확대/축소), 빈 공간 더블클릭(초기 시점)</p>
+      </div>
+      <button type="button" class="rs-btn" id="btn-kbd-close">닫기 (Esc)</button>
+    </div>
+    <div class="modal-body">
+      <div class="kbd-grid">
+        <div class="kbd-row"><span>카메라 회전 / 시나리오 이동</span><span class="kbd-key">← / →</span></div>
+        <div class="kbd-row"><span>읽기 탭 전환 (원리/순서/용어)</span><span class="kbd-key">1 / 2 / 3</span></div>
+        <div class="kbd-row"><span>용어 지도 검색 열기</span><span class="kbd-key">/</span></div>
+        <div class="kbd-row"><span>시나리오 재생 / 일시정지</span><span class="kbd-key">Space</span></div>
+        <div class="kbd-row"><span>기본 넓은 시점 복귀</span><span class="kbd-key">0</span></div>
+        <div class="kbd-row"><span>열린 패널 · 모달 닫기</span><span class="kbd-key">Esc</span></div>
+      </div>
+      <h3 class="prose-kicker" style="margin-bottom:10px;">전체 16개 아키텍처 노드 직접 선택</h3>
+      <div class="kbd-nodes" id="kbd-node-list"></div>
+    </div>
+  </div>
+</div>
+
+<noscript>
+  <div style="padding:32px;max-width:780px;margin:24px auto;background:#ffffff;color:#17202b;border:1px solid #ccc;border-radius:12px;font-family:sans-serif;line-height:1.7;">
+    <h1>kcpalantir.tech · LifeCycle Platform 아키텍처 요약</h1>
+    <p>이 페이지는 JavaScript 기반 3D 공간 시각화 및 프로그래밍 용어 학습 도구입니다. JavaScript가 비활성화되어 요약 정보만 표시합니다.</p>
+    <ul>
+      <li><strong>저장 계층 (L1):</strong> PostgreSQL 17 (<code>corpus.work</code>, <code>work@54</code> LIVE), 48시간 <code>schema-freeze.json</code> DDL 잠금, 동결된 <code>work.sqlite</code> (443.5 MB) 비상 롤백 대기, 15분 주기 <code>ap-pg-dump-hot</code>.</li>
+      <li><strong>실행·정책 계층 (L2):</strong> VPS 제어 호스트 (<code>srv1873899</code>, 2 vCPU), Local PC 검증 호스트 (22 CPU), <code>ap-door.service</code> (<code>SO_PEERCRED</code>), <code>work@54</code> <code>submission_criteria</code> (G1), <code>ap-orchestrate</code> (7개 Automate 규칙), <code>ap-watch</code> / <code>ap-archive</code>, <code>ap-dashboard-feed</code> 단방향 Push Data Diode.</li>
+      <li><strong>제어·클라우드 계층 (L3):</strong> <code>kcpalantir.tech</code> (Cloudflare Access Zero Trust), Session A (Forest Keeper), Session B (Wave 2b Execution Lead), <code>sql_route_model</code> 크레딧 풀 라우터, GitHub CI 및 <code>ap-deliver.service</code>.</li>
+    </ul>
+    <p>kcpalantir.tech · 읽기 전용 아키텍처 시각화 · 0-LLM 토큰 갱신 지원</p>
+  </div>
+</noscript>
+
+<!-- Verbatim Live Snapshot Data (0-LLM-Token Refresh Contract) -->
+
+<script id="lifecycle-arch-data" type="application/json">{{SNAPSHOT_JSON}}</script>
+{{SCRIPT_BLOCK}}
+</body>
+</html>

@@ -1,0 +1,158 @@
+[
+  {
+    "from": "pg17-corpus-work",
+    "to": "data-diode-feed",
+    "proto": "EXECUTE kcpalantir_feed.read_snapshot()",
+    "kind": "data"
+  },
+  {
+    "from": "data-diode-feed",
+    "to": "owner-portal",
+    "proto": "HTTPS POST -> KV / SSE",
+    "kind": "diode"
+  },
+  {
+    "from": "owner-portal",
+    "to": "session-a-forest-keeper",
+    "proto": "CLI Handoff / Owner Request",
+    "kind": "control"
+  },
+  {
+    "from": "session-a-forest-keeper",
+    "to": "session-b-exec-lead",
+    "proto": "Confirmed Intent & Wave Handover",
+    "kind": "control"
+  },
+  {
+    "from": "session-a-forest-keeper",
+    "to": "pg17-corpus-work",
+    "proto": "ap request -> heads/action_log",
+    "kind": "data"
+  },
+  {
+    "from": "session-b-exec-lead",
+    "to": "quota-pool-router",
+    "proto": "sql_route_model (credit_pool)",
+    "kind": "control"
+  },
+  {
+    "from": "session-b-exec-lead",
+    "to": "local-pc-workers",
+    "proto": "Tailnet Offload (ap check)",
+    "kind": "offload"
+  },
+  {
+    "from": "session-b-exec-lead",
+    "to": "work54-criteria",
+    "proto": "ap review / ont action apply",
+    "kind": "guard"
+  },
+  {
+    "from": "session-b-exec-lead",
+    "to": "github-ci-deliver",
+    "proto": "ap merge request -> PR",
+    "kind": "ci"
+  },
+  {
+    "from": "vps-control-host",
+    "to": "local-pc-workers",
+    "proto": "Tailnet SSH / sql_check_host",
+    "kind": "offload"
+  },
+  {
+    "from": "vps-control-host",
+    "to": "pg17-corpus-work",
+    "proto": "Unix socket (/run/ap-pg/socket)",
+    "kind": "data"
+  },
+  {
+    "from": "local-pc-workers",
+    "to": "ap-door-auth",
+    "proto": "Unix socket · SO_PEERCRED (uid:971)",
+    "kind": "security"
+  },
+  {
+    "from": "ap-orchestrate",
+    "to": "ap-door-auth",
+    "proto": "Unix socket · SO_PEERCRED (uid:970)",
+    "kind": "security"
+  },
+  {
+    "from": "ap-door-auth",
+    "to": "work54-criteria",
+    "proto": "actor_trust=\"uid\" + Grants",
+    "kind": "security"
+  },
+  {
+    "from": "work54-criteria",
+    "to": "pg17-corpus-work",
+    "proto": "Validated SQL Transaction",
+    "kind": "guard"
+  },
+  {
+    "from": "github-ci-deliver",
+    "to": "ap-orchestrate",
+    "proto": "unit_merged -> deliver-run-on-merge",
+    "kind": "ci"
+  },
+  {
+    "from": "ap-orchestrate",
+    "to": "github-ci-deliver",
+    "proto": "deliver:run / unit:used",
+    "kind": "ci"
+  },
+  {
+    "from": "github-ci-deliver",
+    "to": "vps-control-host",
+    "proto": "Spoke Install + SHA-256 Readback",
+    "kind": "ci"
+  },
+  {
+    "from": "github-ci-deliver",
+    "to": "local-pc-workers",
+    "proto": "PC Spoke Install (ap/ont)",
+    "kind": "ci"
+  },
+  {
+    "from": "ap-watch-archive",
+    "to": "pg17-corpus-work",
+    "proto": "findings / owner_word / effect_matches",
+    "kind": "guard"
+  },
+  {
+    "from": "ap-watch-archive",
+    "to": "vps-control-host",
+    "proto": "prune-rebuildable / GPG Archive",
+    "kind": "control"
+  },
+  {
+    "from": "quota-pool-router",
+    "to": "pg17-corpus-work",
+    "proto": "credit_pool / eval_run / fn_calls",
+    "kind": "data"
+  },
+  {
+    "from": "schema-freeze-guard",
+    "to": "pg17-corpus-work",
+    "proto": "48h DDL Lock (work@54)",
+    "kind": "guard"
+  },
+  {
+    "from": "pg17-corpus-work",
+    "to": "sqlite-rollback",
+    "proto": "REPEATABLE READ Rollback Path",
+    "kind": "rollback"
+  },
+  {
+    "from": "pg17-corpus-work",
+    "to": "pg17-backups",
+    "proto": "pg_dump -Fc -N public (15m)",
+    "kind": "data"
+  },
+  {
+    "from": "ap-watch-archive",
+    "to": "ap-orchestrate",
+    "proto": "session_liveness / open_finding",
+    "kind": "guard"
+  }
+]

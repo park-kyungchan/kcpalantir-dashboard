@@ -1,0 +1,31 @@
+{
+  "description": "Hangul word-boundary patterns for banned figurative metaphors (Carbon SF-05). Scoped strictly to nodes.json, glossary.json, and scenarios.json prose.",
+  "flags": "",
+  "patterns": [
+    {
+      "id": "feudal-gate",
+      "regex": "(?<![가-힣])(성문|경비병|요새|관문)(?=[은는이가을를의에로와과도만\\s.,!?)'\"`]|$)",
+      "reason": "Replace feudal/military metaphor with literal access-control / auth term."
+    },
+    {
+      "id": "command-tower",
+      "regex": "(?<![가-힣])(지휘탑|관제탑|사령부)(?=[은는이가을를의에로와과도만\\s.,!?)'\"`]|$)",
+      "reason": "Replace aviation/military metaphor with literal control-plane / orchestrator term."
+    },
+    {
+      "id": "sci-fi-hull",
+      "regex": "(?<![가-힣])(우주선|모선|갑판)(?=[은는이가을를의에로와과도만\\s.,!?)'\"`]|$)",
+      "reason": "Replace sci-fi/ship metaphor with literal host / layer term."
+    },
+    {
+      "id": "organic-body",
+      "regex": "(?<![가-힣])(심장부|혈관|동맥|두뇌역할)(?=[은는이가을를의에로와과도만\\s.,!?)'\"`]|$)",
+      "reason": "Replace biological metaphor with literal core-store / transport / scheduler term."
+    },
+    {
+      "id": "single-syllable-organ",
+      "regex": "(?<![가-힣])(뇌|심장)(?=[은는이가을를의에로와과도만\\s.,!?)'\"`]|$)",
+      "reason": "Replace bare organ metaphor with literal engine / database term (allows non-figurative compounds)."
+    }
+  ]
+}

@@ -1,0 +1,283 @@
+{
+  "schema_version_format": "lifecycle-arch-snapshot/v1",
+  "snapshot_rev": 1797676695,
+  "generated_at": "2026-12-19T10:38:15Z",
+  "freshness_sla_seconds": 60,
+  "dashboard_target": {
+    "domain": "kcpalantir.tech",
+    "mode": "static-embedded",
+    "read_only": true
+  },
+  "binaries": {
+    "ap_sha": "19a07dec",
+    "ont_sha": "361ffdc4"
+  },
+  "host_health": {
+    "vps_load_1m": 1.18,
+    "vps_load_5m": 0.92,
+    "vps_load_15m": 0.99,
+    "vps_load": "1.18, 0.92, 0.99",
+    "pc_online": true,
+    "pc_cpus": 22,
+    "pc_load_1m": null,
+    "services": {
+      "ap-door": "active",
+      "ap-pg": "active",
+      "ont-serve": "active",
+      "ap-deliver": "activating",
+      "ap-merge": "inactive",
+      "ap-watch": "failed",
+      "ap-orchestrate": "inactive",
+      "ap-pg-dump-hot": "inactive",
+      "ont-backup": "inactive"
+    },
+    "active_holds": 5,
+    "open_findings": 10,
+    "services_unhealthy": 0,
+    "intents_total": 35,
+    "write_set_overlaps": 7,
+    "top_pool_provider": "agy",
+    "top_pool_remaining_pct": 84,
+    "quota_routes": [
+      {
+        "provider": "agy",
+        "pool_kind": "rolling_5h",
+        "remaining_pct": 84,
+        "tier_rank": 1,
+        "expires_date": null
+      },
+      {
+        "provider": "codex",
+        "pool_kind": "rolling_5h",
+        "remaining_pct": 25,
+        "tier_rank": 1,
+        "expires_date": null
+      },
+      {
+        "provider": "gcp-vertex-ai",
+        "pool_kind": "monthly_credit",
+        "remaining_pct": 45,
+        "tier_rank": 2,
+        "expires_date": "2027-03-09"
+      }
+    ]
+  },
+  "ontology_schema": {
+    "domain": "work",
+    "live_version": 54,
+    "schema_freeze_until": "2026-12-21T06:53:31Z",
+    "object_type_count": 26,
+    "link_type_count": 63,
+    "action_type_count": 98,
+    "actions_with_criteria": 91,
+    "function_count": 39,
+    "view_count": 19,
+    "grant_count": 14
+  },
+  "data_architecture": {
+    "backend_kind": "postgresql",
+    "work_schema_size_mb": 399.9,
+    "rollback_sqlite_size_mb": 443.5,
+    "core_tables": {
+      "heads": 37341,
+      "history": 107349,
+      "action_log": 95318,
+      "action_edits": 106132,
+      "fn_calls": 34394,
+      "schema_installs": 53
+    },
+    "pg17_rehearsal_ok": true,
+    "pg17_cutover_ok": true,
+    "pin_equal": true,
+    "cold_archive_guarded": true,
+    "effect_matches_active": true,
+    "cli_gates": [
+      {
+        "command": "ap status --sql-brief",
+        "sqlite_ms": 2698.9,
+        "pg_ms": 612.6,
+        "limit_ms": 4048.4,
+        "pass": true
+      },
+      {
+        "command": "ap work",
+        "sqlite_ms": 725.1,
+        "pg_ms": 389.1,
+        "limit_ms": 1087.7,
+        "pass": true
+      },
+      {
+        "command": "ont action apply",
+        "sqlite_ms": 74.6,
+        "pg_ms": 71.4,
+        "limit_ms": 111.9,
+        "pass": true
+      },
+      {
+        "command": "ont search",
+        "sqlite_ms": 91.0,
+        "pg_ms": 99.5,
+        "limit_ms": 136.5,
+        "pass": true
+      }
+    ]
+  },
+  "live_metrics": {
+    "action_log_1h": {
+      "total": 148,
+      "refused": 6,
+      "req_reused": 0,
+      "record_check_run": 48,
+      "elapsed_ms_populated": 0,
+      "p95_ms": null
+    },
+    "action_log_6h": {
+      "total": 1584,
+      "refused": 16,
+      "req_reused": 0,
+      "record_check_run": 919
+    },
+    "reviews_by_day": [
+      {
+        "day": "2026-12-16",
+        "total": 47,
+        "unit_null": 2,
+        "repair": 9,
+        "accept": 38
+      },
+      {
+        "day": "2026-12-17",
+        "total": 80,
+        "unit_null": 53,
+        "repair": 28,
+        "accept": 51
+      },
+      {
+        "day": "2026-12-18",
+        "total": 127,
+        "unit_null": 110,
+        "repair": 52,
+        "accept": 69
+      },
+      {
+        "day": "2026-12-19",
+        "total": 45,
+        "unit_null": 45,
+        "repair": 17,
+        "accept": 27
+      }
+    ],
+    "runs_since_12_18": {
+      "total": 209,
+      "priced_settled": 0,
+      "xhigh_legacy": 5
+    },
+    "object_counts": {
+      "intent": 83,
+      "unit": 779,
+      "merge": 414,
+      "review": 3425,
+      "install": 734,
+      "run": 5465,
+      "check_run": 20519,
+      "finding": 880,
+      "hold": 56
+    },
+    "service_passes": {
+      "ap_deliver": 83,
+      "ont_backup": 11
+    }
+  },
+  "orchestrator": {
+    "rules_count": 7,
+    "rules_synced_rows": 7,
+    "sessions_count": 3,
+    "rules": [
+      {
+        "name": "check-host-switch-notify",
+        "event_kind": "check_host_switch",
+        "effect_action": "notify:local",
+        "enabled": true
+      },
+      {
+        "name": "deliver-run-on-merge",
+        "event_kind": "unit_merged",
+        "effect_action": "deliver:run",
+        "enabled": true
+      },
+      {
+        "name": "lead-start",
+        "event_kind": "wave_exception",
+        "effect_action": "lead:start",
+        "enabled": true
+      },
+      {
+        "name": "quota-weekly-low-notify",
+        "event_kind": "quota_weekly_low",
+        "effect_action": "notify:local",
+        "enabled": true
+      },
+      {
+        "name": "unit-used-on-install",
+        "event_kind": "merge_installed",
+        "effect_action": "unit:used",
+        "enabled": true
+      },
+      {
+        "name": "urgent-findings-notify",
+        "event_kind": "finding_urgent",
+        "effect_action": "notify:local",
+        "enabled": true
+      },
+      {
+        "name": "weekly-findings-digest",
+        "event_kind": "weekly_digest",
+        "effect_action": "notify:local",
+        "enabled": true
+      }
+    ]
+  },
+  "lead_caps": {
+    "max_lead_messages": 150,
+    "max_merged_prs": 4,
+    "merged_prs_this_session": 0,
+    "max_concurrent_subagents": 3
+  },
+  "session_liveness": {
+    "tracked_sessions": 3,
+    "active_leads": 3,
+    "idle_leads_with_work": 0,
+    "stalled_workers": 0
+  },
+  "counter_kpis": {
+    "units_owing_use": {
+      "canonical_count": 46,
+      "source_fn": "sql_units_owing_use",
+      "recorded_use_post_merge_14d": 0,
+      "none_excluded": true
+    },
+    "finding_resurrection_14d": {
+      "resurrected_count": 0,
+      "closed_count": 0,
+      "rate_pct": null
+    },
+    "adhoc_timeout_fixed_cap": {
+      "cap_seconds": 300,
+      "failed_or_salvaged_count": 0,
+      "total_runs": 0,
+      "rate_pct": null
+    },
+    "eval_drill_objective_pass": {
+      "passed_count": 0,
+      "total_cases": 0,
+      "pass_rate_pct": null,
+      "max_store_calls": 2
+    }
+  },
+  "telemetry_blind_spots": {
+    "action_log_elapsed_ms_pct": 0.0,
+    "record_check_run_share_6h_pct": 64.4,
+    "batch_spend_untracked_pct": 92.2,
+    "agy_tool_calls_counted_pct": 0.0
+  }
+}
