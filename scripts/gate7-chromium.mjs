@@ -1190,7 +1190,11 @@ async function main() {
       const t = setTimeout(r, 1000);
       proc.once('exit', () => { clearTimeout(t); r(); });
     });
-    fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 120 });
+    try {
+      fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 120 });
+    } catch (_) {
+      // Best-effort tmp profile cleanup; Chromium child helpers can still flush briefly after SIGKILL
+    }
   }
 }
 
