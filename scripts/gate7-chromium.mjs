@@ -872,9 +872,14 @@ async function runGate7B(baseUrl, wsBase, fixtureState, shotDir) {
         assert(beforeSnap.term !== null, '390x844: No inline term opened before refresh');
         fixtureState.mode = 'v56';
         await p.cdp.eval(`KC_DASHBOARD_ADAPTER.applySnapshot(${JSON.stringify(makeFixture(FALLBACK_SNAP, { live_version: 56, owing_use: 29, refused: 9, snapshot_rev: 2000000056 }))})`);
-        const afterSnap = await p.cdp.eval(`({ st: document.getElementById('rs-body').scrollTop, term: KC.state.activeInlineTerm, ver: window.__KC_DEBUG__.liveVersion })`);
+        const afterSnap = await p.cdp.eval(`(() => ({
+          st: document.getElementById('rs-body').scrollTop,
+          term: KC.state.activeInlineTerm,
+          inlineCardPresent: Boolean(document.querySelector('#rs-body .inline-concept-card')),
+          ver: window.__KC_DEBUG__.liveVersion
+        }))()`);
         assert(afterSnap.ver === 56, '390x844: snapshot refresh did not apply v56');
-        assert(afterSnap.term === beforeSnap.term, `390x844: active inline term lost across refresh (${beforeSnap.term} -> ${afterSnap.term})`);
+        assert(afterSnap.term === beforeSnap.term && afterSnap.inlineCardPresent, `390x844: active inline term DOM lost across refresh (${JSON.stringify(afterSnap)})`);
         assert(Math.abs(afterSnap.st - beforeSnap.st) <= 4, `390x844: reader scroll lost across refresh (${beforeSnap.st} -> ${afterSnap.st})`);
 
         // History Back closes Reader, Forward reopens it (KM-10)
@@ -956,11 +961,17 @@ async function runGate7B(baseUrl, wsBase, fixtureState, shotDir) {
         assert(tapDbg.readerOpen === true && tapDbg.selectedNodeId === 'pg17-corpus-work', `390x844: touch tap on Orbit node wrong target: ${JSON.stringify(tapDbg)}`);
         await p.cdp.eval(`KC.reader.closeNodeReader()`);
 
-        // Mobile LIVE/STALE/ERR/AUTH badge transitions via real fetchNow() (KM-5)
+        // Mobile OFFLINE/LIVE/STALE/ERR/AUTH badge transitions via real fetchNow() (KM-5)
+        assert((await p.cdp.eval(`document.getElementById('m-live-label').textContent`)) === 'OFFLINE', '390x844: initial OFFLINE badge mismatch');
         await p.cdp.eval(`window.KC_FORCE_LIVE = true; KC_DASHBOARD_ADAPTER.getState().mode = 'live';`);
         fixtureState.mode = 'v57';
         await p.cdp.eval(`KC_DASHBOARD_ADAPTER.fetchNow()`);
         assert((await p.cdp.eval(`document.getElementById('m-live-label').textContent`)) === 'LIVE', '390x844: LIVE badge mismatch');
+        fixtureState.mode = 'short_sla_fresh_then_expire';
+        await p.cdp.eval(`KC_DASHBOARD_ADAPTER.fetchNow()`);
+        await new Promise((r) => setTimeout(r, 1200));
+        await p.cdp.eval(`KC_DASHBOARD_ADAPTER.checkFreshness()`);
+        assert((await p.cdp.eval(`document.getElementById('m-live-label').textContent`)) === 'STALE', '390x844: STALE badge mismatch');
         fixtureState.mode = 'http500';
         await p.cdp.eval(`KC_DASHBOARD_ADAPTER.fetchNow()`);
         assert((await p.cdp.eval(`document.getElementById('m-live-label').textContent`)) === 'ERR', '390x844: ERR badge mismatch');
@@ -969,19 +980,29 @@ async function runGate7B(baseUrl, wsBase, fixtureState, shotDir) {
         assert((await p.cdp.eval(`document.getElementById('m-live-label').textContent`)) === 'AUTH', '390x844: AUTH badge mismatch');
       }
 
-      // Landscape Reader usability & close control occlusion check (KF-4)
+      // Landscape Reader usability & close/footer checks across ALL 3 detents (KF-4)
       if (vp.name === '844x390-landscape') {
-        await p.cdp.eval(`KC.reader.openNodeReader('pg17-corpus-work', 1, { detent: 'half' })`);
-        await new Promise((r) => setTimeout(r, 140));
-        const landCheck = await p.cdp.eval(`(() => {
-          const body = document.getElementById('rs-body').getBoundingClientRect();
-          const close = document.getElementById('btn-rs-close').getBoundingClientRect();
-          const topEl = document.elementFromPoint(close.left + close.width / 2, close.top + close.height / 2);
-          const closeBtn = document.getElementById('btn-rs-close');
-          return { bodyH: Math.round(body.height), closeOk: Boolean(topEl && (closeBtn.contains(topEl) || topEl.contains(closeBtn))) };
-        })()`);
-        assert(landCheck.bodyH >= 80 && landCheck.closeOk, `844x390-landscape Reader layout failed: ${JSON.stringify(landCheck)}`);
-        await auditMobileLayout(p.cdp, '844x390-landscape-reader-half');
+        for (const det of ['peek', 'half', 'full']) {
+          await p.cdp.eval(`KC.reader.openNodeReader('pg17-corpus-work', 1, { detent: '${det}' })`);
+          await new Promise((r) => setTimeout(r, 260));
+          const landCheck = await p.cdp.eval(`(() => {
+            const body = document.getElementById('rs-body').getBoundingClientRect();
+            const foot = document.getElementById('rs-tour-foot').getBoundingClientRect();
+            const closeBtn = document.getElementById('btn-rs-close');
+            const close = closeBtn.getBoundingClientRect();
+            const topEl = document.elementFromPoint(close.left + close.width / 2, close.top + close.height / 2);
+            return {
+              bodyH: Math.round(body.height),
+              footVisible: foot.height >= 36 && foot.bottom <= window.innerHeight + 1,
+              closeOk: Boolean(topEl && (closeBtn.contains(topEl) || topEl.contains(closeBtn)))
+            };
+          })()`);
+          assert(landCheck.closeOk && landCheck.footVisible, `844x390-landscape Reader ${det} chrome failed: ${JSON.stringify(landCheck)}`);
+          if (det !== 'peek') {
+            assert(landCheck.bodyH >= 80, `844x390-landscape Reader ${det} body too short: ${JSON.stringify(landCheck)}`);
+          }
+          await auditMobileLayout(p.cdp, `844x390-landscape-reader-${det}`);
+        }
         await p.cdp.eval(`KC.reader.closeNodeReader()`);
       }
 

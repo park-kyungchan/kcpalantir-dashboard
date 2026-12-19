@@ -406,17 +406,51 @@
     var layerObj = getLayerForNode(node);
     var title = KC.bindings.renderTemplate(node.shortTitle || node.name, KC.snap);
     var metric = KC.bindings.renderTemplate(node.liveMetric, KC.snap);
-    var prov = isLiveSnapshot() ? 'LIVE/CFG' : '기준';
+    var prov = classifyNodeMetricProvenance(node, metric, isLiveSnapshot());
     peekEl.innerHTML = '' +
       '<div class="m-peek-info">' +
         '<div class="m-peek-meta">' +
           '<span class="m-layer-badge ' + escHtml(layerObj.accent) + '">' + escHtml(layerObj.code) + '</span>' +
-          '<span class="m-prov-tag">' + escHtml(prov) + '</span>' +
+          '<span class="m-prov-tag ' + (prov.isPg ? 'pg' : '') + '">' + escHtml(prov.label) + '</span>' +
         '</div>' +
         '<div class="m-peek-title">' + escHtml(title) + '</div>' +
         '<div class="m-peek-metric">' + escHtml(metric) + '</div>' +
       '</div>' +
       '<button type="button" class="m-btn-primary m-peek-open" data-m-open-node="' + escHtml(node.id) + '">상세 열기</button>';
+  }
+
+  var LIVE_METRIC_PREFIXES = [
+    'live_metrics.',
+    'counter_kpis.',
+    'host_health.',
+    'session_liveness.',
+    'orchestrator.',
+    'data_architecture.core_tables.'
+  ];
+
+  function classifyNodeMetricProvenance(node, renderedMetric, liveNow) {
+    if (!renderedMetric || renderedMetric.indexOf('미측정') >= 0) {
+      return { label: '미측정', isPg: false };
+    }
+    if (!liveNow) {
+      return { label: '기준', isPg: false };
+    }
+    var tpl = (node && typeof node.liveMetric === 'string') ? node.liveMetric : '';
+    var re = /\{\{([a-zA-Z0-9_.\-]+)/g;
+    var match;
+    var hasLivePath = false;
+    var hasNonLivePath = false;
+    while ((match = re.exec(tpl)) !== null) {
+      var p = match[1];
+      var isLiveField = LIVE_METRIC_PREFIXES.some(function (prefix) {
+        return p.indexOf(prefix) === 0;
+      });
+      if (isLiveField) hasLivePath = true;
+      else hasNonLivePath = true;
+    }
+    if (hasLivePath && !hasNonLivePath) return { label: 'PG', isPg: true };
+    if (hasLivePath && hasNonLivePath) return { label: 'PG·설정', isPg: true };
+    return { label: '설정', isPg: false };
   }
 
   function renderDecks() {
@@ -437,9 +471,7 @@
     }).join('');
 
     var snap = KC.snap || {};
-    // KF-6: never stamp unqualified PG label over fallback/config node metrics
     var liveNow = isLiveSnapshot();
-    var provLabel = liveNow ? 'LIVE/CFG' : '기준';
 
     root.innerHTML = LAYERS.map(function (lo) {
       var list = grouped[lo.id] || [];
@@ -455,6 +487,8 @@
           var title = KC.bindings.renderTemplate(node.name, snap);
           var role = KC.bindings.renderTemplate(node.role, snap);
           var metric = KC.bindings.renderTemplate(node.liveMetric, snap);
+          // KF-6: per-field provenance derived from actual binding token paths
+          var prov = classifyNodeMetricProvenance(node, metric, liveNow);
           var summary = (node.plain && node.plain.what) ? node.plain.what : '';
           var upEdges = EDGES.filter(function (e) { return e.to === node.id; });
           var downEdges = EDGES.filter(function (e) { return e.from === node.id; });
@@ -475,7 +509,7 @@
             '<h3 class="m-nc-title">' + escHtml(title) + '</h3>' +
             '<p class="m-nc-summary">' + escHtml(summary) + '</p>' +
             '<div class="m-nc-metric-row">' +
-              '<span class="m-prov-tag ' + (isLiveSnapshot() ? 'pg' : '') + '">' + escHtml(provLabel) + '</span>' +
+              '<span class="m-prov-tag ' + (prov.isPg ? 'pg' : '') + '">' + escHtml(prov.label) + '</span>' +
               '<span class="m-nc-metric">' + escHtml(metric) + '</span>' +
             '</div>' +
             (chips.length ? '<div class="m-edge-chip-row">' + chips.join('') + '</div>' : '') +
