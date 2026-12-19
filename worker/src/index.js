@@ -8,8 +8,121 @@ const SECURITY_HEADERS = {
 };
 
 const KV_SNAPSHOT_KEY = 'latest_snapshot_v1';
+const JWKS_TTL_MS = 5 * 60 * 1000;
+const JWKS_FORCE_REFRESH_COOLDOWN_MS = 15 * 1000;
+let jwksCache = { url: '', fetchedAt: 0, keys: [] };
+
 const FORBIDDEN_RE =
   /(sk-ant-|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|tskey-[A-Za-z0-9_-]{10,}|KRW-\d+|₩\d+|\b(academy|education-dc-gang-a|student|dailyrecord|counseling|alimtalk)\b|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i;
+
+function base64UrlToBytes(b64u) {
+  if (typeof b64u !== 'string' || !/^[A-Za-z0-9_-]+$/.test(b64u)) return null;
+  const pad = '='.repeat((4 - (b64u.length % 4)) % 4);
+  const b64 = b64u.replace(/-/g, '+').replace(/_/g, '/') + pad;
+  try {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+function decodeJwtJson(segment) {
+  const bytes = base64UrlToBytes(segment);
+  if (!bytes) return null;
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return null;
+  }
+}
+
+async function fetchJwksKeys(teamDomain, forceRefresh, env) {
+  if (env && Array.isArray(env.__TEST_JWKS)) {
+    return env.__TEST_JWKS;
+  }
+  const url = `${teamDomain.replace(/\/+$/, '')}/cdn-cgi/access/certs`;
+  const nowMs = Date.now();
+  const fresh = jwksCache.url === url && jwksCache.keys.length > 0 && nowMs - jwksCache.fetchedAt < JWKS_TTL_MS;
+  if (fresh && (!forceRefresh || nowMs - jwksCache.fetchedAt < JWKS_FORCE_REFRESH_COOLDOWN_MS)) {
+    return jwksCache.keys;
+  }
+  const res = await fetch(url, { cf: { cacheTtl: 300 } });
+  if (!res.ok) return jwksCache.url === url ? jwksCache.keys : [];
+  const data = await res.json();
+  const keys = Array.isArray(data && data.keys) ? data.keys : [];
+  jwksCache = { url, fetchedAt: nowMs, keys };
+  return keys;
+}
+
+async function verifyAccessJwt(request, env, expectedAud, nowSec) {
+  const teamDomain = (env.CF_ACCESS_TEAM_DOMAIN || '').replace(/\/+$/, '');
+  if (!teamDomain || !expectedAud) {
+    // Fallback mode when JWKS env vars are intentionally omitted in local unit harnesses
+    return { ok: true, mode: 'header_only' };
+  }
+  const token = (request.headers.get('Cf-Access-Jwt-Assertion') || '').trim();
+  if (!token) {
+    return { ok: false, error: 'access_jwt_required' };
+  }
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    return { ok: false, error: 'invalid_access_jwt' };
+  }
+  const [hSeg, pSeg, sSeg] = parts;
+  const header = decodeJwtJson(hSeg);
+  const payload = decodeJwtJson(pSeg);
+  const sigBytes = base64UrlToBytes(sSeg);
+  if (!header || !payload || !sigBytes || header.alg !== 'RS256' || typeof header.kid !== 'string') {
+    return { ok: false, error: 'invalid_access_jwt' };
+  }
+
+  const iss = typeof payload.iss === 'string' ? payload.iss.replace(/\/+$/, '') : '';
+  if (iss !== teamDomain) {
+    return { ok: false, error: 'invalid_access_issuer' };
+  }
+  const audList = Array.isArray(payload.aud) ? payload.aud : typeof payload.aud === 'string' ? [payload.aud] : [];
+  if (!audList.includes(expectedAud)) {
+    return { ok: false, error: 'invalid_access_aud' };
+  }
+  if (typeof payload.exp !== 'number' || payload.exp < nowSec - 30) {
+    return { ok: false, error: 'access_jwt_expired' };
+  }
+  if (typeof payload.nbf === 'number' && payload.nbf > nowSec + 30) {
+    return { ok: false, error: 'access_jwt_not_yet_valid' };
+  }
+
+  let keys = await fetchJwksKeys(teamDomain, false, env);
+  let jwk = keys.find((k) => k && k.kid === header.kid && k.kty === 'RSA');
+  if (!jwk) {
+    keys = await fetchJwksKeys(teamDomain, true, env);
+    jwk = keys.find((k) => k && k.kid === header.kid && k.kty === 'RSA');
+  }
+  if (!jwk) {
+    return { ok: false, error: 'unknown_access_kid' };
+  }
+
+  let cryptoKey;
+  try {
+    cryptoKey = await crypto.subtle.importKey(
+      'jwk',
+      jwk,
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['verify']
+    );
+  } catch {
+    return { ok: false, error: 'invalid_access_jwk' };
+  }
+  const signedData = new TextEncoder().encode(`${hSeg}.${pSeg}`);
+  const valid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', cryptoKey, sigBytes, signedData);
+  if (!valid) {
+    return { ok: false, error: 'invalid_access_signature' };
+  }
+  return { ok: true, mode: 'jwks_verified', sub: payload.sub || payload.common_name || '' };
+}
 
 function withSecurityHeaders(res, extraHeaders) {
   const headers = new Headers(res.headers);
@@ -133,12 +246,18 @@ async function handleIngest(request, env, nowSec) {
   if (!env.INGEST_HMAC_SECRET) {
     return jsonResponse({ error: 'ingest_not_configured' }, 503);
   }
-  if (
-    env.REQUIRE_CF_ACCESS_HEADER === 'true' &&
-    !request.headers.get('Cf-Access-Jwt-Assertion') &&
-    !request.headers.get('CF-Access-Client-Id')
-  ) {
-    return jsonResponse({ error: 'service_auth_required' }, 403);
+  if (env.REQUIRE_CF_ACCESS_HEADER === 'true') {
+    if (env.CF_ACCESS_TEAM_DOMAIN && env.CF_ACCESS_INGEST_AUD) {
+      const jwtCheck = await verifyAccessJwt(request, env, env.CF_ACCESS_INGEST_AUD, nowSec);
+      if (!jwtCheck.ok) {
+        return jsonResponse({ error: jwtCheck.error }, 403);
+      }
+    } else if (
+      !request.headers.get('Cf-Access-Jwt-Assertion') &&
+      !request.headers.get('CF-Access-Client-Id')
+    ) {
+      return jsonResponse({ error: 'service_auth_required' }, 403);
+    }
   }
 
   const tsHeader = request.headers.get('X-Dashboard-Timestamp') || '';
@@ -195,6 +314,12 @@ export default {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         return jsonResponse({ error: 'method_not_allowed' }, 405, { Allow: 'GET, HEAD' });
       }
+      if (env.REQUIRE_CF_ACCESS_HEADER === 'true' && env.CF_ACCESS_TEAM_DOMAIN && env.CF_ACCESS_OWNER_AUD) {
+        const jwtCheck = await verifyAccessJwt(request, env, env.CF_ACCESS_OWNER_AUD, nowSec);
+        if (!jwtCheck.ok) {
+          return jsonResponse({ error: jwtCheck.error }, 403);
+        }
+      }
       const raw = await env.SNAPSHOT_KV.get(KV_SNAPSHOT_KEY);
       if (!raw) {
         return jsonResponse({ error: 'snapshot_unavailable' }, 503);
@@ -212,6 +337,13 @@ export default {
 
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return jsonResponse({ error: 'method_not_allowed' }, 405, { Allow: 'GET, HEAD' });
+    }
+
+    if (env.REQUIRE_CF_ACCESS_HEADER === 'true' && env.CF_ACCESS_TEAM_DOMAIN && env.CF_ACCESS_OWNER_AUD) {
+      const jwtCheck = await verifyAccessJwt(request, env, env.CF_ACCESS_OWNER_AUD, nowSec);
+      if (!jwtCheck.ok) {
+        return jsonResponse({ error: jwtCheck.error }, 403);
+      }
     }
 
     if (!env.ASSETS || typeof env.ASSETS.fetch !== 'function') {

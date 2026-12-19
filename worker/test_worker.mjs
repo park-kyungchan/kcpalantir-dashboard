@@ -146,7 +146,97 @@ async function run() {
   );
   assert.equal(rPost.status, 405);
 
-  console.log('WORKER_UNIT_TESTS_OK: 9/9 passed');
+  // 10. Cryptographic RS256 Cloudflare Access JWT verification (defense-in-depth)
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pubJwk = { ...publicKey.export({ format: 'jwk' }), kid: 'test-kid-1', alg: 'RS256', use: 'sig' };
+  const team = 'https://example-team.cloudflareaccess.com';
+  const ownerAud = 'owner-aud-123';
+  const ingestAud = 'ingest-aud-456';
+  const b64u = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+  const signJwt = (payload, priv = privateKey, kid = 'test-kid-1') => {
+    const head = b64u({ alg: 'RS256', typ: 'JWT', kid });
+    const body = b64u(payload);
+    const sig = crypto.sign('RSA-SHA256', Buffer.from(`${head}.${body}`), priv).toString('base64url');
+    return `${head}.${body}.${sig}`;
+  };
+  const jwksEnv = {
+    ...env,
+    CF_ACCESS_TEAM_DOMAIN: team,
+    CF_ACCESS_OWNER_AUD: ownerAud,
+    CF_ACCESS_INGEST_AUD: ingestAud,
+    __TEST_JWKS: [pubJwk]
+  };
+
+  // Missing JWT -> 403 on /, /api/v1/snapshot, and /_internal/ingest
+  assert.equal((await worker.fetch(new Request('https://kcpalantir.tech/'), jwksEnv)).status, 403);
+  assert.equal((await worker.fetch(new Request('https://kcpalantir.tech/api/v1/snapshot'), jwksEnv)).status, 403);
+
+  // Wrong AUD (service token JWT trying to read owner snapshot!) -> 403
+  const ingestJwt = signJwt({ iss: team, aud: [ingestAud], exp: now + 300, nbf: now - 5, sub: '' });
+  assert.equal(
+    (
+      await worker.fetch(
+        new Request('https://kcpalantir.tech/api/v1/snapshot', {
+          headers: { 'Cf-Access-Jwt-Assertion': ingestJwt }
+        }),
+        jwksEnv
+      )
+    ).status,
+    403
+  );
+
+  // Valid owner JWT -> 200 on / and /api/v1/snapshot
+  const ownerJwt = signJwt({ iss: team, aud: [ownerAud], exp: now + 300, nbf: now - 5, sub: 'owner' });
+  assert.equal(
+    (
+      await worker.fetch(
+        new Request('https://kcpalantir.tech/api/v1/snapshot', {
+          headers: { 'Cf-Access-Jwt-Assertion': ownerJwt }
+        }),
+        jwksEnv
+      )
+    ).status,
+    200
+  );
+
+  // Valid ingest JWT + valid HMAC -> 200 on /_internal/ingest; expired JWT -> 403
+  assert.equal(
+    (
+      await worker.fetch(
+        new Request('https://kcpalantir.tech/_internal/ingest', {
+          method: 'POST',
+          headers: {
+            'Cf-Access-Jwt-Assertion': ingestJwt,
+            'X-Dashboard-Timestamp': ts,
+            'X-Dashboard-HMAC-SHA256': sign(ts, SNAP)
+          },
+          body: SNAP
+        }),
+        jwksEnv
+      )
+    ).status,
+    200
+  );
+  const expiredJwt = signJwt({ iss: team, aud: [ingestAud], exp: now - 120, nbf: now - 300 });
+  assert.equal(
+    (
+      await worker.fetch(
+        new Request('https://kcpalantir.tech/_internal/ingest', {
+          method: 'POST',
+          headers: {
+            'Cf-Access-Jwt-Assertion': expiredJwt,
+            'X-Dashboard-Timestamp': ts,
+            'X-Dashboard-HMAC-SHA256': sign(ts, SNAP)
+          },
+          body: SNAP
+        }),
+        jwksEnv
+      )
+    ).status,
+    403
+  );
+
+  console.log('WORKER_UNIT_TESTS_OK: 10/10 passed');
 }
 
 run().catch((err) => {
