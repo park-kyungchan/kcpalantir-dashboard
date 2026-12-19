@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-dependency stdlib builder & 6-gate verifier for kcpalantir-dashboard.
+"""Zero-dependency stdlib builder & 7-gate verifier for kcpalantir-dashboard.
 
 Emits TWO outputs from ONE source:
   1. dist/web/{index.html,app.js,styles.css,snapshot.fallback.json}
@@ -12,6 +12,7 @@ import hashlib
 import json
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -21,6 +22,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONTENT_DIR = ROOT / "content"
 SRC_DIR = ROOT / "src"
 SCHEMA_PATH = ROOT / "schemas" / "lifecycle-arch-snapshot-v1.schema.json"
+ESLINT_CFG = ROOT / "eslint.config.mjs"
+GATE7_SCRIPT = ROOT / "scripts" / "gate7-chromium.mjs"
 DIST_DIR = ROOT / "dist"
 DIST_WEB = DIST_DIR / "web"
 
@@ -37,10 +40,25 @@ JS_ORDER = [
     "app.js",
 ]
 
+EXPECTED_NODES = 21
+EXPECTED_EDGES = 40
+EXPECTED_GLOSSARY = 52
+EXPECTED_SCENARIOS = ["S1", "S2", "S3", "S4", "S5", "S6", "S7"]
+VALID_LAYERS = {1.5, 0.5, -0.5, -1.5}
+
 TOKEN_RE = re.compile(r"\{\{([a-zA-Z0-9_.\-]+)(?:\|([a-z]+)(?:\|([^}]*))?)?\}\}")
 VALID_FMTS = {"str", "num", "pct", "bool", "iso"}
+FORMAT_COMPAT = {
+    "num": {"integer", "number"},
+    "pct": {"integer", "number"},
+    "bool": {"boolean"},
+    "iso": {"string"},
+    "str": {"string", "integer", "number", "boolean"},
+}
+EXPECTED_ESLINT_VERSION = "v10.10.0"
 VALID_OPS = {"eq", "ne", "gt", "ge", "lt", "le"}
 VALID_SIM_KEYS = {"pcOffline", "g1Attack", "rollbackDrill"}
+SCALAR_SCHEMA_TYPES = {"string", "integer", "number", "boolean", "null"}
 
 SECRET_AND_PII_RES = [
     ("external-url", re.compile(r"https?://", re.I)),
@@ -138,27 +156,53 @@ def validate_against_schema(value: Any, schema: dict[str, Any], path: str = "$")
     return errs
 
 
-def schema_has_path(schema: dict[str, Any], path_str: str) -> bool:
+def schema_leaf(schema: dict[str, Any], path_str: str) -> dict[str, Any] | None:
     cur = schema
     for part in path_str.split("."):
         props = cur.get("properties")
         if not isinstance(props, dict) or part not in props:
-            return False
+            return None
         cur = props[part]
-    return True
+    return cur
 
 
-def gate1_schema(snapshot: dict[str, Any], schema: dict[str, Any], nodes: list[dict], edges: list[dict], glossary: dict[str, dict], scenarios: dict[str, dict], metaphors: dict[str, Any]) -> None:
+def is_leaf_scalar(node_schema: dict[str, Any]) -> bool:
+    stype = node_schema.get("type")
+    if stype is None:
+        return "const" in node_schema or "enum" in node_schema
+    types = stype if isinstance(stype, list) else [stype]
+    return all(t in SCALAR_SCHEMA_TYPES for t in types)
+
+
+def gate1_schema(
+    snapshot: dict[str, Any],
+    schema: dict[str, Any],
+    nodes: list[dict],
+    edges: list[dict],
+    glossary: dict[str, dict],
+    scenarios: dict[str, dict],
+    metaphors: dict[str, Any],
+) -> None:
     errs = validate_against_schema(snapshot, schema)
     if errs:
         raise SystemExit("GATE 1 FAIL (snapshot schema):\n  " + "\n  ".join(errs[:20]))
     if not isinstance(nodes, list) or not nodes:
         raise SystemExit("GATE 1 FAIL: nodes.json must be a non-empty list")
-    req_node_keys = {"id", "layer", "x", "y", "geom", "accent", "tour_order", "name", "shortTitle", "role", "liveMetric", "statusRules", "kpis", "plain", "trace", "evidence", "cli", "terms"}
+    req_node_keys = {
+        "id", "layer", "x", "y", "geom", "accent", "tour_order",
+        "name", "shortTitle", "role", "liveMetric", "statusRules",
+        "kpis", "plain", "trace", "evidence", "cli", "terms",
+    }
     for i, n in enumerate(nodes):
         miss = req_node_keys - set(n.keys())
         if miss:
             raise SystemExit(f"GATE 1 FAIL: nodes[{i}] missing keys {sorted(miss)}")
+        if n["layer"] not in VALID_LAYERS:
+            raise SystemExit(f"GATE 1 FAIL: node {n['id']} invalid layer {n['layer']!r} (expected one of {sorted(VALID_LAYERS)})")
+        if not isinstance(n["plain"], dict) or not n["plain"].get("what") or not n["plain"].get("why"):
+            raise SystemExit(f"GATE 1 FAIL: node {n['id']} plain.what/why required")
+        if not isinstance(n["trace"], list) or len(n["trace"]) < 2:
+            raise SystemExit(f"GATE 1 FAIL: node {n['id']} trace must have >=2 steps")
     for i, e in enumerate(edges):
         for k in ("from", "to", "proto", "kind"):
             if not isinstance(e.get(k), str) or not e[k]:
@@ -174,14 +218,24 @@ def gate1_schema(snapshot: dict[str, Any], schema: dict[str, Any], nodes: list[d
         raise SystemExit("GATE 1 FAIL: banned-metaphors.json missing patterns")
 
 
-def gate2_integrity(nodes: list[dict], edges: list[dict], glossary: dict[str, dict], scenarios: dict[str, dict]) -> None:
+def gate2_integrity(
+    nodes: list[dict],
+    edges: list[dict],
+    glossary: dict[str, dict],
+    scenarios: dict[str, dict],
+) -> None:
     node_ids = {n["id"] for n in nodes}
     gloss_keys = set(glossary.keys())
 
-    # Edge endpoints
+    # Edge endpoints & uniqueness
+    edge_pairs: set[tuple[str, str]] = set()
     for i, e in enumerate(edges):
         if e["from"] not in node_ids or e["to"] not in node_ids:
             raise SystemExit(f"GATE 2 FAIL: edge[{i}] references unknown node {e['from']}->{e['to']}")
+        pair = (e["from"], e["to"])
+        if pair in edge_pairs:
+            raise SystemExit(f"GATE 2 FAIL: duplicate edge {pair[0]}->{pair[1]}")
+        edge_pairs.add(pair)
 
     # Node terms & glossary related
     for n in nodes:
@@ -193,16 +247,25 @@ def gate2_integrity(nodes: list[dict], edges: list[dict], glossary: dict[str, di
             if r not in gloss_keys:
                 raise SystemExit(f"GATE 2 FAIL: glossary {k!r} related {r!r} missing from glossary.json")
 
-    # Scenario references
+    # Scenario references — node, nodes, AND directional edges in edges.json (MF-07, MF-08)
     for sc_id, sc in scenarios.items():
         for idx, step in enumerate(sc["steps"]):
+            step_nodes = set(step.get("nodes", []))
             if step.get("node") and step["node"] not in node_ids:
                 raise SystemExit(f"GATE 2 FAIL: scenario {sc_id}[{idx}] unknown node {step['node']!r}")
-            for ae in step.get("activeNodes", []):
-                if ae not in node_ids:
-                    raise SystemExit(f"GATE 2 FAIL: scenario {sc_id}[{idx}] unknown activeNode {ae!r}")
+            for an in step_nodes:
+                if an not in node_ids:
+                    raise SystemExit(f"GATE 2 FAIL: scenario {sc_id}[{idx}] unknown step node {an!r}")
+            for pair in step.get("edges", []):
+                if not isinstance(pair, list) or len(pair) != 2:
+                    raise SystemExit(f"GATE 2 FAIL: scenario {sc_id}[{idx}] invalid edge pair {pair!r}")
+                a, b = pair[0], pair[1]
+                if (a, b) not in edge_pairs:
+                    raise SystemExit(f"GATE 2 FAIL: scenario {sc_id}[{idx}] missing directional edge {a}->{b} in edges.json")
+                if a not in step_nodes or b not in step_nodes:
+                    raise SystemExit(f"GATE 2 FAIL: scenario {sc_id}[{idx}] edge endpoint {a}->{b} not listed in step.nodes")
 
-    # TERM_REGEX check (matches exact logic of reader-ui.js: longest-first prevents prefix shadowing)
+    # TERM_REGEX longest-first check (matches reader-ui.js)
     sorted_terms = sorted(gloss_keys, key=len, reverse=True)
     pattern = re.compile("(" + "|".join(re.escape(t) for t in sorted_terms) + ")")
     for t in sorted_terms:
@@ -212,17 +275,40 @@ def gate2_integrity(nodes: list[dict], edges: list[dict], glossary: dict[str, di
 
 
 def gate3_bindings(nodes: list[dict], schema: dict[str, Any]) -> int:
+    """MF-09: validate ALL template fields, leaf scalar types, formats & null fallback."""
     count = 0
     for n in nodes:
-        strings_to_check = [n["liveMetric"], n["evidence"].get("measured", ""), n["evidence"].get("projected", "")]
-        strings_to_check.extend(k.get("val", "") for k in n["kpis"])
-        for s in strings_to_check:
+        strings_to_check = [
+            ("name", n.get("name", "")),
+            ("shortTitle", n.get("shortTitle", "")),
+            ("role", n.get("role", "")),
+            ("liveMetric", n.get("liveMetric", "")),
+            ("evidence.measured", n.get("evidence", {}).get("measured", "")),
+            ("evidence.projected", n.get("evidence", {}).get("projected", "")),
+        ]
+        for idx, k in enumerate(n.get("kpis", [])):
+            strings_to_check.append((f"kpis[{idx}].val", k.get("val", "")))
+        for field_name, s in strings_to_check:
             for m in TOKEN_RE.finditer(s):
-                p, fmt, _fb = m.group(1), m.group(2) or "str", m.group(3)
+                p, fmt, fb = m.group(1), m.group(2) or "str", m.group(3)
                 if fmt not in VALID_FMTS:
-                    raise SystemExit(f"GATE 3 FAIL: node {n['id']} unknown format {fmt!r} in {m.group(0)}")
-                if not schema_has_path(schema, p):
-                    raise SystemExit(f"GATE 3 FAIL: node {n['id']} binding path {p!r} not in snapshot schema")
+                    raise SystemExit(f"GATE 3 FAIL: node {n['id']}.{field_name} unknown format {fmt!r} in {m.group(0)}")
+                leaf = schema_leaf(schema, p)
+                if leaf is None:
+                    raise SystemExit(f"GATE 3 FAIL: node {n['id']}.{field_name} binding path {p!r} not in snapshot schema")
+                if not is_leaf_scalar(leaf):
+                    raise SystemExit(
+                        f"GATE 3 FAIL: node {n['id']}.{field_name} binding path {p!r} is non-scalar type {leaf.get('type')!r} (prevents [object Object])"
+                    )
+                stype = leaf.get("type")
+                types = stype if isinstance(stype, list) else ([stype] if stype else [])
+                non_null_types = {t for t in types if t != "null"}
+                if non_null_types and not non_null_types.issubset(FORMAT_COMPAT[fmt]):
+                    raise SystemExit(
+                        f"GATE 3 FAIL: node {n['id']}.{field_name} format {fmt!r} incompatible with schema type {sorted(non_null_types)} in {m.group(0)}"
+                    )
+                if "null" in types and fb is None:
+                    raise SystemExit(f"GATE 3 FAIL: node {n['id']}.{field_name} nullable path {p!r} missing explicit fallback")
                 count += 1
         for r in n["statusRules"]:
             if r.get("default") is True:
@@ -235,16 +321,27 @@ def gate3_bindings(nodes: list[dict], schema: dict[str, Any]) -> int:
                 if w["sim"] not in VALID_SIM_KEYS:
                     raise SystemExit(f"GATE 3 FAIL: node {n['id']} invalid sim key {w['sim']!r}")
             elif "path" in w:
-                if not schema_has_path(schema, w["path"]):
+                leaf = schema_leaf(schema, w["path"])
+                if leaf is None:
                     raise SystemExit(f"GATE 3 FAIL: node {n['id']} statusRule path {w['path']!r} not in schema")
+                if not is_leaf_scalar(leaf):
+                    raise SystemExit(f"GATE 3 FAIL: node {n['id']} statusRule path {w['path']!r} must be scalar")
                 count += 1
             else:
                 raise SystemExit(f"GATE 3 FAIL: node {n['id']} statusRule missing when.path or when.sim")
     return count
 
 
-def gate4_safety(nodes: list[dict], glossary: dict[str, dict], scenarios: dict[str, dict], metaphors: dict[str, Any], bundled_html: str, bundled_js: str, css: str) -> None:
-    # Banned metaphors scoped strictly to prose JSON registries (Carbon SF-05)
+def gate4_safety(
+    nodes: list[dict],
+    glossary: dict[str, dict],
+    scenarios: dict[str, dict],
+    metaphors: dict[str, Any],
+    bundled_html: str,
+    bundled_js: str,
+    css: str,
+) -> None:
+    """SF-05: report rule ID + source + offset only (never print matched sensitive substring)."""
     prose_blobs = [
         ("nodes.json", json.dumps(nodes, ensure_ascii=False)),
         ("glossary.json", json.dumps(glossary, ensure_ascii=False)),
@@ -255,14 +352,37 @@ def gate4_safety(nodes: list[dict], glossary: dict[str, dict], scenarios: dict[s
         for fname, blob in prose_blobs:
             m = rx.search(blob)
             if m:
-                raise SystemExit(f"GATE 4 FAIL (banned metaphor {pat['id']} in {fname}): matched {m.group(0)!r}")
+                raise SystemExit(f"GATE 4 FAIL (banned metaphor {pat['id']} in {fname} at offset {m.start()})")
 
-    # Zero external URLs / PII / secrets / KRW / Academy / non-Korean CJK in all built frontend outputs
     for label, text in [("html", bundled_html), ("js", bundled_js), ("css", css)]:
         for name, rx in SECRET_AND_PII_RES:
             m = rx.search(text)
             if m:
-                raise SystemExit(f"GATE 4 FAIL ({name} in built {label}): matched {m.group(0)[:40]!r}")
+                raise SystemExit(f"GATE 4 FAIL ({name} in built {label} at offset {m.start()}, length {len(m.group(0))})")
+
+
+def gate5b_eslint(js_paths: list[pathlib.Path], bundled_js_path: pathlib.Path) -> None:
+    """MF-03: fail-closed ESLint no-undef static scope audit pinned to exact version across ALL src/*.js and dist/web/app.js."""
+    local_bin = ROOT / "node_modules" / ".bin" / "eslint"
+    eslint_bin = str(local_bin) if local_bin.exists() else shutil.which("eslint")
+    if not eslint_bin:
+        raise SystemExit(f"GATE 5b FAIL: eslint binary not found (install pinned eslint@{EXPECTED_ESLINT_VERSION.lstrip('v')}; failing closed)")
+    ver = subprocess.run([eslint_bin, "--version"], capture_output=True, text=True, cwd=str(ROOT))
+    got_ver = (ver.stdout or ver.stderr).strip()
+    if ver.returncode != 0 or got_ver != EXPECTED_ESLINT_VERSION:
+        raise SystemExit(f"GATE 5b FAIL: expected eslint {EXPECTED_ESLINT_VERSION}, got {got_ver!r} (failing closed)")
+    if not ESLINT_CFG.exists():
+        raise SystemExit(f"GATE 5b FAIL: missing {ESLINT_CFG}")
+    all_src_js = sorted(SRC_DIR.glob("*.js"))
+    targets = sorted({str(p) for p in [*all_src_js, *js_paths, bundled_js_path]})
+    res = subprocess.run(
+        [eslint_bin, "--config", str(ESLINT_CFG), *targets],
+        capture_output=True,
+        text=True,
+        cwd=str(ROOT),
+    )
+    if res.returncode != 0:
+        raise SystemExit(f"GATE 5b FAIL (ESLint no-undef):\n{res.stdout}\n{res.stderr}")
 
 
 def gate5_and_6(
@@ -274,17 +394,16 @@ def gate5_and_6(
     scenarios: dict[str, dict],
     bindings_js: pathlib.Path,
 ) -> None:
-    if len(nodes) != 16:
-        raise SystemExit(f"GATE 6 FAIL: expected 16 nodes, got {len(nodes)}")
-    if len(edges) != 26:
-        raise SystemExit(f"GATE 6 FAIL: expected 26 edges, got {len(edges)}")
-    if len(glossary) != 43:
-        raise SystemExit(f"GATE 6 FAIL: expected 43 glossary terms, got {len(glossary)}")
-    if sorted(scenarios.keys()) != ["S1", "S2", "S3", "S4", "S5", "S6"]:
-        raise SystemExit(f"GATE 6 FAIL: expected scenarios S1-S6, got {sorted(scenarios.keys())}")
+    if len(nodes) != EXPECTED_NODES:
+        raise SystemExit(f"GATE 6 FAIL: expected {EXPECTED_NODES} nodes, got {len(nodes)}")
+    if len(edges) != EXPECTED_EDGES:
+        raise SystemExit(f"GATE 6 FAIL: expected {EXPECTED_EDGES} edges, got {len(edges)}")
+    if len(glossary) != EXPECTED_GLOSSARY:
+        raise SystemExit(f"GATE 6 FAIL: expected {EXPECTED_GLOSSARY} glossary terms, got {len(glossary)}")
+    if sorted(scenarios.keys()) != EXPECTED_SCENARIOS:
+        raise SystemExit(f"GATE 6 FAIL: expected scenarios {EXPECTED_SCENARIOS}, got {sorted(scenarios.keys())}")
 
-    # Single V8 pass: syntax-check every src/*.js + bundled app.js (Gate 5)
-    # and smoke-execute KC.bindings across all 16 nodes + Chaos simulator states (Gate 6).
+    # Gate 5: syntax parse + Gate 6: bindings + legacy alias check
     combined = r"""
 const fs = require('fs');
 const vm = require('vm');
@@ -307,18 +426,39 @@ const sims = [
   { pcOffline: true, g1Attack: true, rollbackDrill: true }
 ];
 for (const n of nodes) {
-  const lm = B.renderTemplate(n.liveMetric, snap);
-  if (!lm || lm.includes('{{')) throw new Error('Unresolved liveMetric on ' + n.id + ': ' + lm);
+  for (const field of ['name', 'shortTitle', 'role', 'liveMetric']) {
+    const out = B.renderTemplate(n[field], snap);
+    if (!out || out.includes('{{') || out.includes('[object Object]')) {
+      throw new Error('Bad template render on ' + n.id + '.' + field + ': ' + out);
+    }
+  }
   const kpis = B.evalKpis(n, snap);
   if (kpis.length !== n.kpis.length) throw new Error('KPI count mismatch on ' + n.id);
-  for (const k of kpis) if (k.val.includes('{{')) throw new Error('Unresolved KPI on ' + n.id + ': ' + k.val);
+  for (const k of kpis) {
+    if (k.val.includes('{{') || k.val.includes('[object Object]')) {
+      throw new Error('Bad KPI on ' + n.id + ': ' + k.val);
+    }
+  }
   const ev = B.evalEvidence(n, snap);
-  if (ev.measured.includes('{{') || ev.projected.includes('{{')) throw new Error('Unresolved evidence on ' + n.id);
+  if (ev.measured.includes('{{') || ev.projected.includes('{{') || ev.measured.includes('[object Object]')) {
+    throw new Error('Bad evidence on ' + n.id);
+  }
   for (const sim of sims) {
     const st = B.evalStatus(n, snap, sim);
     if (!st.kind || !st.label) throw new Error('Invalid status on ' + n.id);
   }
 }
+// Explicit legacyId verification (MF-08)
+const canon = nodes.find(n => n.id === 'work-criteria');
+if (!canon || !Array.isArray(canon.legacyIds) || !canon.legacyIds.includes('work54-criteria')) {
+  throw new Error('Missing canonical work-criteria with legacyIds work54-criteria');
+}
+// Explicit non-object guard test (MF-09)
+const objGuard = B.formatValue({ foo: 1 }, 'num', '0');
+if (objGuard.includes('[object')) throw new Error('formatValue stringified object!');
+// Explicit null -> 미측정 guard test (MF-10)
+const nullPct = B.formatValue(null, 'pct', 'null');
+if (nullPct !== '미측정') throw new Error('Expected 미측정 for null pct, got ' + nullPct);
 console.log('GATES_5_6_OK:' + files.length + ':' + nodes.length);
 """
     all_files = [str(p) for p in [*js_paths, bundled_js_path]]
@@ -335,8 +475,24 @@ console.log('GATES_5_6_OK:' + files.length + ':' + nodes.length);
         capture_output=True,
         text=True,
     )
-    if res.returncode != 0 or f"GATES_5_6_OK:{len(all_files)}:16" not in res.stdout:
+    if res.returncode != 0 or f"GATES_5_6_OK:{len(all_files)}:{EXPECTED_NODES}" not in res.stdout:
         raise SystemExit(f"GATE 5/6 FAIL:\n{res.stdout}\n{res.stderr}")
+
+
+def gate7_chromium(require_browser: bool, screenshot_dir: str | None) -> dict[str, Any]:
+    cmd = ["node", str(GATE7_SCRIPT)]
+    if require_browser:
+        cmd.append("--require-browser")
+    if screenshot_dir:
+        cmd.extend(["--screenshot-dir", screenshot_dir])
+    res = subprocess.run(cmd, capture_output=True, text=True, cwd=str(ROOT))
+    if res.returncode != 0:
+        raise SystemExit(f"GATE 7 FAIL:\n{res.stdout}\n{res.stderr}")
+    last_line = res.stdout.strip().splitlines()[-1] if res.stdout.strip() else "{}"
+    try:
+        return json.loads(last_line)
+    except json.JSONDecodeError:
+        return {"raw": last_line}
 
 
 def escape_script_json(obj: Any) -> str:
@@ -345,7 +501,10 @@ def escape_script_json(obj: Any) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--check", action="store_true", help="Run all 6 gates without leaving temp artifacts")
+    ap.add_argument("--check", action="store_true", help="Run Gates 1-6 (including Gate 5b ESLint)")
+    ap.add_argument("--verify-gate7", action="store_true", help="Also run headless Chromium Gate 7A")
+    ap.add_argument("--require-browser", action="store_true", help="Fail closed if Chromium is missing")
+    ap.add_argument("--screenshot-dir", default=None, help="Directory to write verified screenshots")
     args = ap.parse_args()
 
     t0 = time.perf_counter()
@@ -360,7 +519,6 @@ def main() -> int:
     css = (SRC_DIR / "styles.css").read_text(encoding="utf-8")
     tpl = (SRC_DIR / "index.template.html").read_text(encoding="utf-8")
 
-    # Hydrate window.KC.data before core.js executes
     registry_preamble = (
         "(function(w){w.KC=w.KC||{};w.KC.data={"
         + f"GLOSSARY:{json.dumps(glossary, ensure_ascii=False, separators=(',', ':'))},"
@@ -384,7 +542,7 @@ def main() -> int:
         .replace("{{SCRIPT_BLOCK}}", "<script>\n" + bundled_js.replace("</script", "<\\/script") + "\n</script>")
     )
 
-    # Execute Gates 1-4 before writing dist
+    # Gates 1-4 before writing dist
     gate1_schema(snapshot, schema, nodes, edges, glossary, scenarios, metaphors)
     gate2_integrity(nodes, edges, glossary, scenarios)
     bindings_checked = gate3_bindings(nodes, schema)
@@ -399,33 +557,43 @@ def main() -> int:
     offline_path = DIST_DIR / "kc-01-orbital-diorama-globe.html"
     offline_path.write_text(offline_html, encoding="utf-8")
 
-    # Execute Gates 5-6 on emitted artifacts
+    # Gate 5 + 5b (ESLint no-undef) + Gate 6
+    gate5b_eslint(js_paths, DIST_WEB / "app.js")
     gate5_and_6(js_paths, DIST_WEB / "app.js", nodes, edges, glossary, scenarios, SRC_DIR / "bindings.js")
+
+    gate7_result = None
+    gates_label = "6+5b"
+    if args.verify_gate7:
+        gate7_result = gate7_chromium(args.require_browser, args.screenshot_dir)
+        if gate7_result.get("status") == "ok":
+            gates_label = "7A"
+        elif gate7_result.get("gate7") == "skipped_no_browser" and not args.require_browser:
+            gates_label = "6+5b (gate7 skipped)"
+        else:
+            raise SystemExit(f"GATE 7 FAIL: unexpected gate7 result {gate7_result!r}")
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     schema_sha = hashlib.sha256(SCHEMA_PATH.read_bytes()).hexdigest()[:16]
-    print(
-        json.dumps(
-            {
-                "status": "ok",
-                "elapsed_ms": round(elapsed_ms, 1),
-                "gates_passed": 6,
-                "nodes": len(nodes),
-                "edges": len(edges),
-                "glossary_terms": len(glossary),
-                "scenarios": len(scenarios),
-                "bindings_verified": bindings_checked,
-                "schema_sha256_prefix": schema_sha,
-                "outputs": {
-                    "web_index_bytes": len(web_html.encode("utf-8")),
-                    "web_app_js_bytes": len(bundled_js.encode("utf-8")),
-                    "web_styles_css_bytes": len(css.encode("utf-8")),
-                    "offline_html_bytes": len(offline_html.encode("utf-8")),
-                },
-            },
-            indent=2,
-        )
-    )
+    summary = {
+        "status": "ok",
+        "elapsed_ms": round(elapsed_ms, 1),
+        "gates_passed": gates_label,
+        "nodes": len(nodes),
+        "edges": len(edges),
+        "glossary_terms": len(glossary),
+        "scenarios": len(scenarios),
+        "bindings_verified": bindings_checked,
+        "schema_sha256_prefix": schema_sha,
+        "outputs": {
+            "web_index_bytes": len(web_html.encode("utf-8")),
+            "web_app_js_bytes": len(bundled_js.encode("utf-8")),
+            "web_styles_css_bytes": len(css.encode("utf-8")),
+            "offline_html_bytes": len(offline_html.encode("utf-8")),
+        },
+    }
+    if gate7_result is not None:
+        summary["gate7"] = gate7_result
+    print(json.dumps(summary, indent=2))
     return 0
 
 

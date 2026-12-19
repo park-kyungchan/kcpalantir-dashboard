@@ -1,7 +1,7 @@
 (function (window) {
   'use strict';
   const KC = window.KC;
-  const { state, GLOSSARY, NODES, NODE_MAP, TOUR_ORDER, TERM_TO_NODES, escHtml, fmtNum, saveLearnedSet, copyTextSafe } = KC;
+  const { state, GLOSSARY, NODE_MAP, EDGES, TOUR_ORDER, TERM_TO_NODES, escHtml, saveLearnedSet, copyTextSafe, getLayerForNode, resolveNodeId } = KC;
 
   const readerEl = document.getElementById('reading-stage');
   const readerBodyEl = document.getElementById('rs-body');
@@ -48,6 +48,47 @@
     `;
   }
 
+  function renderOntologyPillarCard() {
+    const snap = KC.snap || {};
+    const os = snap.ontology_schema || {};
+    const lm = snap.live_metrics || {};
+    const orch = snap.orchestrator || {};
+    const ck = snap.counter_kpis || {};
+    const bs = snap.telemetry_blind_spots || {};
+    const a1h = lm.action_log_1h || {};
+    const owing = ck.units_owing_use || {};
+    const res14 = ck.finding_resurrection_14d || {};
+    const ver = os.live_version != null ? os.live_version : 54;
+    const actionTotal = Number(os.action_type_count || 0);
+    const actionCrit = Number(os.actions_with_criteria || 0);
+    const critPct = actionTotal > 0 ? ((actionCrit / actionTotal) * 100).toFixed(1) + '%' : '미측정';
+    const bsBatch = bs.batch_spend_untracked_pct;
+    const bsBatchStr = typeof bsBatch === 'number' && isFinite(bsBatch) ? bsBatch.toFixed(1).replace(/\.0$/, '') + '%' : '미측정';
+
+    return `
+      <section class="prose-block ontology-pillars" aria-label="Ontology 3계층 요약">
+        <div class="prose-kicker">ONTOLOGY LAYER · SEMANTIC / KINETIC / DYNAMIC (Data · Logic · Action · Security)</div>
+        <div class="pillar-grid">
+          <div class="pillar-card semantic">
+            <div class="pc-head">Semantic (Data · Security)</div>
+            <div class="pc-val">work@${escHtml(String(ver))}</div>
+            <div class="pc-sub">Obj ${escHtml(String(os.object_type_count ?? '-'))} · Link ${escHtml(String(os.link_type_count ?? '-'))} · View ${escHtml(String(os.view_count ?? '-'))} · Grant ${escHtml(String(os.grant_count ?? '-'))} <span class="prov-tag">기준값</span></div>
+          </div>
+          <div class="pillar-card kinetic">
+            <div class="pc-head">Kinetic (Action · Guard)</div>
+            <div class="pc-val">${escHtml(critPct)}</div>
+            <div class="pc-sub">기준 ${escHtml(String(actionCrit))}/${escHtml(String(actionTotal))} <span class="prov-tag">기준값</span> · 1h refused ${escHtml(String(a1h.refused ?? 0))} <span class="prov-tag pg">PG</span> · 규칙 ${escHtml(String(orch.rules_synced_rows ?? 0))}행</div>
+          </div>
+          <div class="pillar-card dynamic">
+            <div class="pc-head">Dynamic (Logic · Telemetry)</div>
+            <div class="pc-val">fn ${escHtml(String(os.function_count ?? '-'))}</div>
+            <div class="pc-sub">owing_use ${escHtml(String(owing.canonical_count ?? 0))} <span class="prov-tag pg">PG</span> · 14d 재발 ${escHtml(String(res14.resurrected_count ?? 0))} · Batch 미계측 ${escHtml(bsBatchStr)}</div>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
   function setHighlightedTerm(term) {
     state.highlightedTerm = term || null;
     const banner = document.getElementById('term-banner');
@@ -69,25 +110,37 @@
   }
 
   function openNodeReader(nodeId, switchToTab) {
-    const node = NODE_MAP[nodeId];
+    const canonId = resolveNodeId(nodeId);
+    const node = NODE_MAP[canonId];
     if (!node) return;
-    state.selectedNodeId = nodeId;
+    state.selectedNodeId = canonId;
     state.readerOpen = true;
     state.activeInlineTerm = null;
     if (switchToTab) state.readerTab = switchToTab;
     state.autoOrbit = false;
 
-    // Smoothly shift 3D projection leftward & gently focus toward node
-    const w = getNodeWorldPos(node);
-    state.targetFocusX = w.x * 0.24;
-    state.targetFocusY = w.y * 0.24;
-    state.targetFocusZ = w.z * 0.42;
-    state.targetStageShiftRatio = KC.engine3d.getViewW() > 960 ? (state.readerWide ? 0.29 : 0.23) : 0;
+    const viewW = KC.engine3d.getViewW();
+    state.targetFocusX = 0;
+    state.targetFocusY = 0;
+    state.targetFocusZ = 0;
+    state.targetPanX = 0;
+    state.targetPanY = 0;
+    if (viewW > 960) {
+      const wide = state.readerWide;
+      state.targetStageShiftRatio = wide ? 0.29 : 0.24;
+      state.targetZoom = viewW <= 1440 ? (wide ? 0.54 : 0.62) : (wide ? 0.72 : 0.80);
+    } else {
+      state.targetStageShiftRatio = 0;
+    }
 
     document.body.classList.add('reader-open');
     readerEl.classList.add('is-open');
     readerEl.setAttribute('aria-hidden', 'false');
-    const _hp = document.getElementById('hover-plate'); if (_hp) _hp.classList.remove('is-visible');
+    const _hp = document.getElementById('hover-plate');
+    if (_hp) {
+      _hp.classList.remove('is-visible');
+      _hp.setAttribute('aria-hidden', 'true');
+    }
 
     renderReadingStage();
   }
@@ -100,25 +153,26 @@
     state.targetFocusX = 0;
     state.targetFocusY = 0;
     state.targetFocusZ = 0;
+    state.targetZoom = KC.defaultZoomForWidth(KC.engine3d.getViewW());
     document.body.classList.remove('reader-open');
     readerEl.classList.remove('is-open');
     readerEl.setAttribute('aria-hidden', 'true');
   }
 
   function renderReadingStage() {
-    const node = NODE_MAP[state.selectedNodeId];
+    const node = NODE_MAP[resolveNodeId(state.selectedNodeId)];
     if (!node) return;
 
-    const layerTxt = node.layer === 1 ? 'L3 · 제어/인터페이스' : node.layer === 0 ? 'L2 · 실행/검증/정책' : 'L1 · 저장/잠금/백업';
+    const layerObj = getLayerForNode(node);
     const st = KC.bindings.evalStatus(node, KC.snap, state.sim);
     const stCls = st.kind === 'err' ? 'err' : st.kind === 'warn' ? 'warn' : 'ok';
 
     document.getElementById('rs-badges').innerHTML = `
-      <span class="rs-pill">${escHtml(layerTxt)}</span>
+      <span class="rs-pill ${escHtml(layerObj.accent)}">${escHtml(layerObj.readerLabel)}</span>
       <span class="rs-pill ${stCls}">${escHtml(st.symbol)} ${escHtml(st.label)}</span>
     `;
-    document.getElementById('rs-title').textContent = node.name;
-    document.getElementById('rs-subtitle').textContent = node.role;
+    document.getElementById('rs-title').textContent = KC.bindings.renderTemplate(node.name, KC.snap);
+    document.getElementById('rs-subtitle').textContent = KC.bindings.renderTemplate(node.role, KC.snap);
 
     const kpis = KC.bindings.evalKpis(node, KC.snap);
     document.getElementById('rs-kpis').innerHTML = kpis.map((k) => `
@@ -138,8 +192,10 @@
     if (state.readerTab === 1) {
       const upstreams = EDGES.filter((e) => e.to === node.id);
       const downstreams = EDGES.filter((e) => e.from === node.id);
+      const pillarHtml = layerObj.id === 'l3' ? renderOntologyPillarCard() : '';
 
       readerBodyEl.innerHTML = `
+        ${pillarHtml}
         <section class="prose-block" data-para="what">
           <div class="prose-kicker">01 · 구성요소 정의 (비유 없음)</div>
           <h3 class="prose-h">이 구성요소가 정확히 무엇인가</h3>
@@ -163,7 +219,7 @@
               <div class="neighbor-list">
                 ${upstreams.length ? upstreams.map((e) => `
                   <button type="button" class="neighbor-chip" data-jump-node="${escHtml(e.from)}">
-                    <span class="nc-name">${escHtml(NODE_MAP[e.from]?.shortTitle || e.from)}</span>
+                    <span class="nc-name">${escHtml(KC.bindings.renderTemplate(NODE_MAP[e.from]?.shortTitle || e.from, KC.snap))}</span>
                     <span class="nc-proto">${escHtml(e.proto)}</span>
                   </button>
                 `).join('') : '<span style="font-size:12.5px;color:var(--reader-muted);">최상위 외부 진입 노드입니다.</span>'}
@@ -174,7 +230,7 @@
               <div class="neighbor-list">
                 ${downstreams.length ? downstreams.map((e) => `
                   <button type="button" class="neighbor-chip" data-jump-node="${escHtml(e.to)}">
-                    <span class="nc-name">${escHtml(NODE_MAP[e.to]?.shortTitle || e.to)}</span>
+                    <span class="nc-name">${escHtml(KC.bindings.renderTemplate(NODE_MAP[e.to]?.shortTitle || e.to, KC.snap))}</span>
                     <span class="nc-proto">${escHtml(e.proto)}</span>
                   </button>
                 `).join('') : '<span style="font-size:12.5px;color:var(--reader-muted);">최종 저장·백업 종단 노드입니다.</span>'}
@@ -202,14 +258,14 @@
         </section>
 
         <section class="prose-block">
-          <div class="prose-kicker">EVIDENCE · 실측 vs 계획 구분</div>
+          <div class="prose-kicker">EVIDENCE · 실측/기준값 vs 계획 구분</div>
           <div class="evidence-strip">
             <div class="ev-card">
-              <span class="ev-tag measured">MEASURED (라이브 실측)</span>
+              <span class="ev-tag measured">MEASURED / CONFIG (출처 구분)</span>
               <p class="ev-body">${escHtml(ev.measured)}</p>
             </div>
             <div class="ev-card">
-              <span class="ev-tag projected">PROJECTED (Wave 2b 계획)</span>
+              <span class="ev-tag projected">PROJECTED (후속 단계 계획)</span>
               <p class="ev-body">${escHtml(ev.projected)}</p>
             </div>
           </div>
@@ -232,27 +288,27 @@
         </section>
       `;
     } else {
+      const totalTerms = Object.keys(GLOSSARY).length;
       readerBodyEl.innerHTML = `
         <div class="deck-summary">
           <span>이 노드의 핵심 프로그래밍 용어 <strong>${nodeTerms.length}개</strong> 중 <strong>${learnedHere}개</strong> 익힘</span>
-          <button type="button" class="rs-btn" id="btn-open-atlas-from-tab">전체 43개 용어 지도 열기</button>
+          <button type="button" class="rs-btn" id="btn-open-atlas-from-tab">전체 ${totalTerms}개 용어 지도 열기</button>
         </div>
         ${nodeTerms.map((term) => renderTermCardHtml(term)).join('')}
       `;
     }
 
-    // Render Guided Architecture Tour footer
     const idx = TOUR_ORDER.indexOf(node.id);
     const prevId = TOUR_ORDER[(idx - 1 + TOUR_ORDER.length) % TOUR_ORDER.length];
     const nextId = TOUR_ORDER[(idx + 1) % TOUR_ORDER.length];
     document.getElementById('rs-tour-foot').innerHTML = `
       <button type="button" class="tour-btn prev" data-jump-node="${escHtml(prevId)}">
         <span class="tour-dir">← 이전 흐름 (${idx === 0 ? TOUR_ORDER.length : idx}/${TOUR_ORDER.length})</span>
-        <span class="tour-name">${escHtml(NODE_MAP[prevId].shortTitle)}</span>
+        <span class="tour-name">${escHtml(KC.bindings.renderTemplate(NODE_MAP[prevId].shortTitle, KC.snap))}</span>
       </button>
       <button type="button" class="tour-btn next" data-jump-node="${escHtml(nextId)}">
         <span class="tour-dir">다음 연결 노드 (${((idx + 1) % TOUR_ORDER.length) + 1}/${TOUR_ORDER.length}) →</span>
-        <span class="tour-name">${escHtml(NODE_MAP[nextId].shortTitle)}</span>
+        <span class="tour-name">${escHtml(KC.bindings.renderTemplate(NODE_MAP[nextId].shortTitle, KC.snap))}</span>
       </button>
     `;
 
@@ -281,7 +337,7 @@
         <div class="tc-links">
           <span style="font-size:11px;color:var(--reader-muted);margin-right:2px;">3D 노드:</span>
           ${nodesUsing.map((nid) => `
-            <button type="button" class="tc-jump-btn" data-jump-node="${escHtml(nid)}" data-hl-term="${escHtml(term)}">${escHtml(NODE_MAP[nid]?.shortTitle || nid)}</button>
+            <button type="button" class="tc-jump-btn" data-jump-node="${escHtml(nid)}" data-hl-term="${escHtml(term)}">${escHtml(KC.bindings.renderTemplate(NODE_MAP[nid]?.shortTitle || nid, KC.snap))}</button>
           `).join('')}
           ${(info.related || []).map((rt) => `
             <button type="button" class="tc-rel-btn" data-atlas-focus="${escHtml(rt)}">연관: ${escHtml(rt)}</button>
@@ -295,7 +351,7 @@
   readerEl.addEventListener('click', (e) => {
     const jumpBtn = e.target.closest('[data-jump-node]');
     if (jumpBtn) {
-      const targetId = jumpBtn.dataset.jumpNode;
+      const targetId = resolveNodeId(jumpBtn.dataset.jumpNode);
       if (jumpBtn.dataset.hlTerm) setHighlightedTerm(jumpBtn.dataset.hlTerm);
       openNodeReader(targetId, 1);
       return;
@@ -306,7 +362,6 @@
       const term = chip.dataset.term;
       const container = chip.closest('[data-para]');
       const slot = container ? container.querySelector('.inline-concept-slot') : null;
-      // Clear other inline slots
       readerBodyEl.querySelectorAll('.inline-concept-slot').forEach((s) => { s.innerHTML = ''; });
       readerBodyEl.querySelectorAll('.term-chip').forEach((c) => c.classList.remove('is-open'));
 
@@ -332,15 +387,13 @@
 
     const learnBtn = e.target.closest('[data-toggle-learn]');
     if (learnBtn) {
-      const term = learnBtn.dataset.toggleLearn;
-      toggleTermLearned(term);
+      toggleTermLearned(learnBtn.dataset.toggleLearn);
       return;
     }
 
     const copyBtn = e.target.closest('[data-copy-cmd]');
     if (copyBtn) {
-      const cmd = copyBtn.dataset.copyCmd;
-      copyTextSafe(cmd, copyBtn);
+      copyTextSafe(copyBtn.dataset.copyCmd, copyBtn);
       return;
     }
 
@@ -375,7 +428,6 @@
     }
   });
 
-  // Reading scroll progress hairline
   readerBodyEl.addEventListener('scroll', () => {
     const max = readerBodyEl.scrollHeight - readerBodyEl.clientHeight;
     const pct = max > 0 ? Math.min(100, Math.max(0, (readerBodyEl.scrollTop / max) * 100)) : 0;
@@ -402,7 +454,6 @@
       KC.atlas.renderConceptAtlas();
     }
   }
-
 
   KC.reader = {
     linkifyTerms,

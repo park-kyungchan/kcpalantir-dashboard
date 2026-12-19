@@ -4,33 +4,55 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<title>kcpalantir.tech · LifeCycle 3D Orbital Architecture Observatory (v2)</title>
+<title>kcpalantir.tech · LifeCycle 4-Deck Ontology Architecture Observatory</title>
 {{STYLE_BLOCK}}
 </head>
 <body>
 
-<canvas id="orbital-canvas" aria-label="LifeCycle Platform 3D Orbital Architecture Visualization"></canvas>
+<canvas id="orbital-canvas" aria-label="LifeCycle Platform 4-Deck 3D Orbital Ontology Architecture Visualization"></canvas>
 <div class="viewport-hairlines" aria-hidden="true"></div>
+
+<!-- Visible Fail-Closed Render Diagnostic Banner (hidden unless Frame Error occurs) -->
+<div class="render-error-banner" id="render-error-banner" role="alert" aria-live="assertive">
+  <strong>RENDER ERROR:</strong> <span id="render-error-msg"></span>
+</div>
 
 <!-- Top Floating Status & Utility Bar -->
 <header class="hud-top">
-  <div class="hud-strip" role="status" aria-live="polite">
-    <div class="brand-mark">
-      <span class="brand-orb" aria-hidden="true"></span>
-      <span class="brand-title">kcpalantir.tech</span>
+  <div class="hud-left-stack">
+    <div class="hud-strip" role="status" aria-live="polite">
+      <div class="brand-mark">
+        <span class="brand-orb" aria-hidden="true"></span>
+        <span class="brand-title">kcpalantir.tech</span>
+      </div>
+      <span class="live-chip is-offline" id="hud-live-chip">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span id="hud-live-label">OFFLINE FALLBACK · work@54</span>
+      </span>
+      <span class="meta-sep" aria-hidden="true"></span>
+      <span class="meta-clock" id="hud-clock">BASELINE · --</span>
     </div>
-    <span class="live-chip" id="hud-live-chip">
-      <span class="live-dot" aria-hidden="true"></span>
-      <span id="hud-live-label">PG17 LIVE · work@54</span>
-    </span>
-    <span class="meta-sep" aria-hidden="true"></span>
-    <span class="meta-clock" id="hud-clock">MEASURED · --</span>
+
+    <!-- Compact Ontology Maturity Sub-Strip (100% v1-bound, honest provenance) -->
+    <div class="ontology-sub-strip" id="ontology-sub-strip" aria-label="Ontology 스키마 요약 지표">
+      <span class="oss-item"><span class="oss-k">Schema</span><strong id="ont-strip-schema">work@54</strong><span class="prov-tag pg">PG</span></span>
+      <span class="oss-sep" aria-hidden="true"></span>
+      <span class="oss-item"><span class="oss-k">Semantic</span><strong id="ont-strip-semantic">26 Obj · 63 Link · 19 View</strong><span class="prov-tag">기준</span></span>
+      <span class="oss-sep" aria-hidden="true"></span>
+      <span class="oss-item"><span class="oss-k">Criteria</span><strong id="ont-strip-criteria">91/98 (92.9%)</strong><span class="prov-tag">기준</span></span>
+      <span class="oss-sep" aria-hidden="true"></span>
+      <span class="oss-item"><span class="oss-k">SQL fn</span><strong id="ont-strip-fns">39</strong><span class="prov-tag">기준</span></span>
+      <span class="oss-sep" aria-hidden="true"></span>
+      <span class="oss-item"><span class="oss-k">Owing Use</span><strong id="ont-strip-owing">0</strong><span class="prov-tag pg">PG</span></span>
+      <span class="oss-sep" aria-hidden="true"></span>
+      <span class="oss-item"><span class="oss-k">1h Refused</span><strong id="ont-strip-refused">0</strong><span class="prov-tag pg">PG</span></span>
+    </div>
   </div>
 
   <nav class="hud-actions" aria-label="주요 도구">
     <button class="util-btn" id="btn-atlas" type="button" title="전체 프로그래밍 용어 지도 열기 (단축키 /)">
       <span>용어 지도</span>
-      <span class="mastery-pill" id="hud-mastery-count">0/43</span>
+      <span class="mastery-pill" id="hud-mastery-count">0/52</span>
       <span class="util-kbd">/</span>
     </button>
     <button class="util-btn" id="btn-maturity" type="button" title="카운터 메트릭 KPI 및 PG17 실측 진단">
@@ -54,12 +76,12 @@
 <!-- Magnetic Hover Nameplate -->
 <aside class="hover-plate" id="hover-plate" aria-hidden="true">
   <div class="hp-meta">
-    <span class="hp-layer" id="hp-layer">L3 제어</span>
+    <span class="hp-layer" id="hp-layer">L3 Ontology 엔진</span>
     <span class="hp-status" id="hp-status">✔ 정상</span>
   </div>
   <div class="hp-name" id="hp-name"></div>
   <div class="hp-role" id="hp-role"></div>
-  <div class="hp-metric"><span class="hp-metric-tag">MEASURED</span><span id="hp-metric-val"></span></div>
+  <div class="hp-metric"><span class="hp-metric-tag" id="hp-metric-tag">OFFLINE</span><span id="hp-metric-val"></span></div>
   <div class="hp-hint"><span>클릭하여 단계별 원리 · 용어 학습 열기</span><span>→</span></div>
 </aside>
 
@@ -96,7 +118,7 @@
 <!-- Bottom Center Spatial Control Capsule -->
 <div class="bottom-dock">
   <div class="scenario-bar" id="scenario-bar" role="region" aria-label="시나리오 단계 제어">
-    <span class="sc-step-badge" id="sc-step-badge">S1 · 1/6</span>
+    <span class="sc-step-badge" id="sc-step-badge">S1 · 1/5</span>
     <div class="sc-body">
       <div class="sc-title" id="sc-title"></div>
       <div class="sc-desc" id="sc-desc"></div>
@@ -109,6 +131,15 @@
     </div>
   </div>
 
+  <!-- Layer Focus Filter Pills (4-Deck) -->
+  <div class="layer-filter-bar" role="group" aria-label="계층 필터">
+    <button type="button" class="lf-pill is-active" data-layer-filter="ALL" aria-pressed="true">ALL (21)</button>
+    <button type="button" class="lf-pill lf-l4" data-layer-filter="l4" aria-pressed="false">L4 CONTROL</button>
+    <button type="button" class="lf-pill lf-l3" data-layer-filter="l3" aria-pressed="false">L3 ONTOLOGY</button>
+    <button type="button" class="lf-pill lf-l2" data-layer-filter="l2" aria-pressed="false">L2 COMPUTE</button>
+    <button type="button" class="lf-pill lf-l1" data-layer-filter="l1" aria-pressed="false">L1 STORAGE</button>
+  </div>
+
   <div class="control-capsule" role="toolbar" aria-label="공간 및 시나리오 제어">
     <div class="cap-group" role="group" aria-label="시나리오 모드">
       <button type="button" class="cap-btn is-active" data-mode="LIVE">LIVE</button>
@@ -118,12 +149,13 @@
       <button type="button" class="cap-btn" data-mode="S4" title="PG17 리허설 · 컷오버 · 48h Freeze · 롤백">S4</button>
       <button type="button" class="cap-btn" data-mode="S5" title="Automate 규칙 · 통합 텔레메트리 · 50% 할인 Batch">S5</button>
       <button type="button" class="cap-btn" data-mode="S6" title="세션 로테이션 · ap-watch · ap-archive">S6</button>
+      <button type="button" class="cap-btn cap-btn-onto" data-mode="S7" title="Ontology 의사결정-액션 순환">S7</button>
     </div>
 
     <span class="cap-sep" aria-hidden="true"></span>
 
     <div class="spread-box">
-      <label class="spread-label" for="spread-slider">공간 펼치기</label>
+      <label class="spread-label" for="spread-slider">간격</label>
       <input id="spread-slider" class="spread-slider" type="range" min="0" max="100" value="60" aria-label="노드 공간 간격 조절">
       <span class="spread-val" id="spread-val">60%</span>
     </div>
@@ -132,9 +164,10 @@
 
     <div class="cap-group" role="group" aria-label="카메라 프리셋">
       <button type="button" class="cap-btn is-preset" data-preset="WIDE" title="넓은 기본 시점 (단축키 0)">전체</button>
-      <button type="button" class="cap-btn is-preset" data-preset="L3" title="상단 제어 · 인터페이스 계층">L3</button>
-      <button type="button" class="cap-btn is-preset" data-preset="L2" title="중단 실행 · 검증 · 정책 계층">L2</button>
-      <button type="button" class="cap-btn is-preset" data-preset="L1" title="하단 저장 · 잠금 · 백업 계층">L1</button>
+      <button type="button" class="cap-btn is-preset" data-preset="L4" title="L4 제어 · 포털 계층">L4</button>
+      <button type="button" class="cap-btn is-preset" data-preset="L3" title="L3 Ontology · 의사결정 엔진">L3</button>
+      <button type="button" class="cap-btn is-preset" data-preset="L2" title="L2 실행 · 검증 · Data Diode 계층">L2</button>
+      <button type="button" class="cap-btn is-preset" data-preset="L1" title="L1 저장 · 잠금 · 30 TiB Cold Offload">L1</button>
     </div>
 
     <span class="cap-sep" aria-hidden="true"></span>
@@ -177,7 +210,7 @@
 
 <!-- Subtle Micro-Footer -->
 <footer class="micro-footer">
-  <span>kcpalantir.tech · 읽기 전용 아키텍처 시각화 · 0-LLM 토큰 갱신 지원</span>
+  <span>kcpalantir.tech · 4계층 읽기 전용 Ontology 시각화</span>
   <button type="button" class="kbd-help-btn" id="btn-kbd" title="키보드 단축키 및 노드 목록 (?)">?</button>
 </footer>
 
@@ -195,7 +228,7 @@
       <button type="button" class="rs-btn" id="btn-atlas-close">닫기 (Esc)</button>
     </div>
     <div class="modal-toolbar">
-      <input type="search" id="atlas-search" class="atlas-search" placeholder="영문 용어, 한국어 설명, 명령어 검색... (예: SO_PEERCRED, DDL, SSE)" aria-label="용어 검색">
+      <input type="search" id="atlas-search" class="atlas-search" placeholder="영문 용어, 한국어 설명, 명령어 검색... (예: SO_PEERCRED, Semantic Layer, Apollo)" aria-label="용어 검색">
       <div class="cat-pills" id="atlas-cats"></div>
     </div>
     <div class="modal-body">
@@ -223,7 +256,7 @@
   <div class="modal-sheet narrow">
     <div class="modal-head">
       <div>
-        <h2 class="modal-title" id="kbd-heading">키보드 단축키 및 16개 노드 바로가기</h2>
+        <h2 class="modal-title" id="kbd-heading">키보드 단축키 및 21개 노드 바로가기</h2>
         <p class="modal-sub">마우스 드래그(회전), Shift+드래그(이동), 휠(확대/축소), 빈 공간 더블클릭(초기 시점)</p>
       </div>
       <button type="button" class="rs-btn" id="btn-kbd-close">닫기 (Esc)</button>
@@ -237,7 +270,7 @@
         <div class="kbd-row"><span>기본 넓은 시점 복귀</span><span class="kbd-key">0</span></div>
         <div class="kbd-row"><span>열린 패널 · 모달 닫기</span><span class="kbd-key">Esc</span></div>
       </div>
-      <h3 class="prose-kicker" style="margin-bottom:10px;">전체 16개 아키텍처 노드 직접 선택</h3>
+      <h3 class="prose-kicker" style="margin-bottom:10px;">전체 21개 아키텍처 노드 직접 선택</h3>
       <div class="kbd-nodes" id="kbd-node-list"></div>
     </div>
   </div>
@@ -245,19 +278,19 @@
 
 <noscript>
   <div style="padding:32px;max-width:780px;margin:24px auto;background:#ffffff;color:#17202b;border:1px solid #ccc;border-radius:12px;font-family:sans-serif;line-height:1.7;">
-    <h1>kcpalantir.tech · LifeCycle Platform 아키텍처 요약</h1>
+    <h1>kcpalantir.tech · LifeCycle Platform 4계층 아키텍처 요약</h1>
     <p>이 페이지는 JavaScript 기반 3D 공간 시각화 및 프로그래밍 용어 학습 도구입니다. JavaScript가 비활성화되어 요약 정보만 표시합니다.</p>
     <ul>
-      <li><strong>저장 계층 (L1):</strong> PostgreSQL 17 (<code>corpus.work</code>, <code>work@54</code> LIVE), 48시간 <code>schema-freeze.json</code> DDL 잠금, 동결된 <code>work.sqlite</code> (443.5 MB) 비상 롤백 대기, 15분 주기 <code>ap-pg-dump-hot</code>.</li>
-      <li><strong>실행·정책 계층 (L2):</strong> VPS 제어 호스트 (<code>srv1873899</code>, 2 vCPU), Local PC 검증 호스트 (22 CPU), <code>ap-door.service</code> (<code>SO_PEERCRED</code>), <code>work@54</code> <code>submission_criteria</code> (G1), <code>ap-orchestrate</code> (7개 Automate 규칙), <code>ap-watch</code> / <code>ap-archive</code>, <code>ap-dashboard-feed</code> 단방향 Push Data Diode.</li>
-      <li><strong>제어·클라우드 계층 (L3):</strong> <code>kcpalantir.tech</code> (Cloudflare Access Zero Trust), Session A (Forest Keeper), Session B (Wave 2b Execution Lead), <code>sql_route_model</code> 크레딧 풀 라우터, GitHub CI 및 <code>ap-deliver.service</code>.</li>
+      <li><strong>L4 제어·포털·배포 (5노드):</strong> <code>kcpalantir.tech</code> (Cloudflare Access Zero Trust · Google IdP PKCE · DNSSEC), Session A (Forest Keeper), Session B (Exec Lead), <code>sql_route_model</code>, GitHub CI 및 Apollo 배포.</li>
+      <li><strong>L3 Ontology·의사결정 엔진 (5노드):</strong> Semantic Layer (<code>work@N</code>), <code>work-criteria</code> (Submission Criteria G1), SQL fn &amp; Telemetry (Counter KPI / Blind Spot), Action Log (Automate / Apollo Loop), Corpus SSoT.</li>
+      <li><strong>L2 실행·검증·Data Diode (6노드):</strong> VPS 제어 호스트 (<code>srv1873899</code>), Local PC (22t 기준값), <code>ap-door</code> (<code>SO_PEERCRED</code> &amp; Tailnet Lock), <code>ap-orchestrate</code> (Automate 규칙), <code>ap-watch</code> / <code>ap-archive</code>, Data Diode 단방향 Push.</li>
+      <li><strong>L1 저장·잠금·Cold Offload (5노드):</strong> PostgreSQL 17 (<code>corpus.work</code>), 48h <code>schema-freeze.json</code> DDL 잠금, <code>work.sqlite</code> 비상 롤백 대기, PG17 15m 덤프, Google Drive 30 TiB 암호화 Cold Offload (실사용량 미측정).</li>
     </ul>
-    <p>kcpalantir.tech · 읽기 전용 아키텍처 시각화 · 0-LLM 토큰 갱신 지원</p>
+    <p>kcpalantir.tech · 읽기 전용 4계층 아키텍처 시각화</p>
   </div>
 </noscript>
 
 <!-- Verbatim Live Snapshot Data (0-LLM-Token Refresh Contract) -->
-
 <script id="lifecycle-arch-data" type="application/json">{{SNAPSHOT_JSON}}</script>
 {{SCRIPT_BLOCK}}
 </body>

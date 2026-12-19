@@ -15,14 +15,15 @@
     --chrome-dim: #647791;
     --chrome-hover: rgba(148, 178, 214, 0.13);
 
-    /* Accent Spectrum (Obsidian Space) */
-    --c-l3: #38bdf8;
-    --c-l2: #2dd4bf;
-    --c-l1: #e5b869;
+    /* Accent Spectrum (Obsidian Space — 4-Deck Ontology Palette) */
+    --c-l4: #60a5fa;
+    --c-l3: #c084fc;
+    --c-l2: #34d399;
+    --c-l1: #f59e0b;
     --c-ok: #34d399;
     --c-warn: #f59e0b;
     --c-err: #fb7185;
-    --c-violet: #a78bfa;
+    --c-violet: #c084fc;
 
     /* Warm Ivory-Bone Monograph Reading Surface (Anti-Fatigue Editorial Contrast) */
     --reader-bg: #f8f6f0;
@@ -64,7 +65,8 @@
     --chrome-dim: #748496;
     --chrome-hover: rgba(24, 38, 58, 0.07);
 
-    --c-l3: #0369a1;
+    --c-l4: #1d4ed8;
+    --c-l3: #7e22ce;
     --c-l2: #0f766e;
     --c-l1: #b45309;
     --c-ok: #15803d;
@@ -661,6 +663,8 @@
     border: 1px solid var(--chrome-border);
     color: var(--c-l3);
   }
+  .hp-layer.l4 { color: var(--c-l4); }
+  .hp-layer.l3 { color: var(--c-l3); border-color: rgba(192, 132, 252, 0.45); }
   .hp-layer.l2 { color: var(--c-l2); }
   .hp-layer.l1 { color: var(--c-l1); }
 
@@ -1613,4 +1617,242 @@
 [data-theme="light"] .live-chip.is-auth-expired {
   color: #991b1b;
   background: rgba(239, 68, 68, 0.14);
+}
+
+/* =====================================================================
+   4-DECK ONTOLOGY LAYER ADDITIONS (Sub-Strip, Filter Pills, Pillars, Error Banner)
+   ===================================================================== */
+.hud-left-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.ontology-sub-strip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  background: var(--chrome-bg);
+  border: 1px solid rgba(192, 132, 252, 0.28);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-radius: 999px;
+  padding: 4px 12px;
+  pointer-events: auto;
+  font-size: 11px;
+  color: var(--chrome-muted);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+}
+.oss-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.oss-k {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--chrome-dim);
+}
+.oss-item strong {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--chrome-text);
+  font-weight: 700;
+}
+.oss-sep {
+  width: 1px;
+  height: 11px;
+  background: var(--chrome-border);
+}
+
+.prov-tag {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(148, 178, 214, 0.14);
+  color: var(--chrome-muted);
+  letter-spacing: 0.02em;
+}
+.prov-tag.pg {
+  background: rgba(52, 211, 153, 0.15);
+  color: var(--c-ok);
+}
+
+/* Live chip extra honest states (MF-05, MF-10) */
+.live-chip.is-offline {
+  background: rgba(148, 178, 214, 0.12);
+  border-color: rgba(148, 178, 214, 0.34);
+  color: var(--chrome-muted);
+}
+.live-chip.is-offline .live-dot {
+  background: var(--chrome-dim);
+  box-shadow: none;
+}
+.live-chip.is-fetch-error {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fde68a;
+}
+.live-chip.is-fetch-error .live-dot {
+  background: var(--c-warn);
+}
+[data-theme="light"] .live-chip.is-fetch-error {
+  color: #92400e;
+}
+
+/* Layer Focus Filter Pills above bottom capsule */
+.layer-filter-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: var(--chrome-bg);
+  border: 1px solid var(--chrome-border);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  pointer-events: auto;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+}
+.lf-pill {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--chrome-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.lf-pill:hover { color: var(--chrome-text); background: var(--chrome-hover); }
+.lf-pill.is-active {
+  background: var(--chrome-text);
+  color: var(--canvas-bg-2);
+}
+.lf-pill.lf-l4.is-active { background: var(--c-l4); color: #06101c; }
+.lf-pill.lf-l3 { border-color: rgba(192, 132, 252, 0.35); color: var(--c-l3); }
+.lf-pill.lf-l3.is-active { background: var(--c-l3); color: #160726; border-color: var(--c-l3); }
+.lf-pill.lf-l2.is-active { background: var(--c-l2); color: #041d15; }
+.lf-pill.lf-l1.is-active { background: var(--c-l1); color: #1c1002; }
+html[data-theme="light"] .lf-pill.is-active { color: #ffffff; }
+
+.cap-btn-onto { color: var(--c-l3); }
+.cap-btn-onto.is-scenario { background: var(--c-l3); border-color: var(--c-l3); color: #160726; }
+html[data-theme="light"] .cap-btn-onto.is-scenario { color: #ffffff; }
+
+/* Reading Stage Layer Pill colors */
+.rs-pill.l4 { background: rgba(29, 78, 216, 0.12); color: #1d4ed8; border-color: rgba(29, 78, 216, 0.28); }
+.rs-pill.l3 { background: rgba(126, 34, 206, 0.12); color: #7e22ce; border-color: rgba(126, 34, 206, 0.28); }
+.rs-pill.l2 { background: rgba(15, 118, 110, 0.12); color: #0f766e; border-color: rgba(15, 118, 110, 0.28); }
+.rs-pill.l1 { background: rgba(180, 83, 9, 0.12); color: #b45309; border-color: rgba(180, 83, 9, 0.28); }
+
+/* Reading Stage Ontology 3-Pillar Breakdown Card */
+.ontology-pillars .pillar-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.pillar-card {
+  background: var(--reader-surface);
+  border: 1px solid var(--reader-border);
+  border-top: 3px solid var(--reader-accent);
+  border-radius: 10px;
+  padding: 11px 12px;
+}
+.pillar-card.semantic { border-top-color: #7e22ce; }
+.pillar-card.kinetic { border-top-color: #0f766e; }
+.pillar-card.dynamic { border-top-color: #1d4ed8; }
+.pc-head {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--reader-muted);
+  margin-bottom: 4px;
+}
+.pc-val {
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--reader-ink);
+  margin-bottom: 4px;
+}
+.pc-sub {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--reader-ink-2);
+}
+.pillar-card .prov-tag {
+  background: var(--reader-surface-2);
+  color: var(--reader-muted);
+}
+.pillar-card .prov-tag.pg {
+  background: rgba(15, 118, 110, 0.12);
+  color: var(--reader-teal);
+}
+
+/* Visible Fail-Closed Render Diagnostic Banner (MF-02) */
+.render-error-banner {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 90;
+  display: none;
+  max-width: 560px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: #450a0a;
+  border: 1px solid #f87171;
+  color: #fee2e2;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+}
+.render-error-banner.is-visible { display: block; }
+
+/* Adjust term-banner offset below Ontology Sub-Strip */
+.term-banner { top: 98px; }
+
+/* Responsive tighten for 1280px & mobile */
+@media (min-width: 961px) {
+  .control-capsule {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  body.reader-open .control-capsule {
+    flex-wrap: wrap;
+    border-radius: 18px;
+    max-width: calc(52vw - 36px);
+  }
+  body.reader-open.reader-wide .control-capsule {
+    max-width: calc(40vw - 32px);
+  }
+}
+@media (max-width: 1366px) {
+  .hud-top { top: 14px; left: 16px; right: 16px; }
+  .ontology-sub-strip { font-size: 10.5px; gap: 6px; padding: 3px 10px; }
+  .bottom-dock { bottom: 14px; gap: 6px; max-width: calc(100vw - 24px); }
+  .control-capsule { padding: 5px 10px; gap: 6px; }
+  .cap-btn { font-size: 10.5px; padding: 4px 7px; }
+  .cap-btn.is-preset { font-size: 10.5px; padding: 4px 6px; }
+  .spread-slider { width: 64px; }
+  .chaos-trigger { font-size: 10.5px; padding: 4px 8px; }
+  .micro-footer > span { display: none; }
+  body.reader-open .ontology-sub-strip { max-width: calc(50vw - 24px); overflow-x: auto; scrollbar-width: none; }
+}
+@media (max-width: 960px) {
+  .ontology-sub-strip { display: none; }
+  .ontology-pillars .pillar-grid { grid-template-columns: 1fr; }
 }

@@ -1,7 +1,7 @@
 (function (window) {
   'use strict';
   const KC = window.KC;
-  const { state, SCENARIOS } = KC;
+  const { state, SCENARIOS, LAYER_MAP, defaultZoomForWidth } = KC;
 
   function setMode(mode) {
     state.mode = mode;
@@ -38,6 +38,30 @@
     updateScenarioBar();
   }
 
+  function setActiveLayer(layerId) {
+    const next = layerId === 'ALL' ? 'ALL' : (LAYER_MAP[layerId] ? layerId : 'ALL');
+    state.activeLayer = next;
+    document.querySelectorAll('[data-layer-filter]').forEach((btn) => {
+      const active = btn.dataset.layerFilter === next;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    if (next === 'ALL') {
+      applyPreset('WIDE');
+    } else {
+      const lo = LAYER_MAP[next];
+      const { layerGap } = KC.engine3d.getLayoutScales();
+      state.autoOrbit = false;
+      state.targetPanX = 0;
+      state.targetPanY = 0;
+      state.targetFocusX = 0;
+      state.targetFocusY = 0;
+      state.targetFocusZ = lo.level * layerGap;
+      state.targetPitch = lo.presetPitch;
+      state.targetZoom = lo.presetZoom * (KC.engine3d.getViewW() <= 1366 ? 0.90 : 1.0);
+    }
+  }
+
   function applyPreset(name) {
     state.autoOrbit = false;
     state.targetPanX = 0;
@@ -45,25 +69,22 @@
     state.targetFocusX = 0;
     state.targetFocusY = 0;
     if (name === 'WIDE') {
-      state.targetYaw = -0.44;
-      state.targetPitch = 0.42;
-      state.targetZoom = 0.94;
+      state.targetYaw = 0.0;
+      state.targetPitch = 0.28;
+      state.targetZoom = defaultZoomForWidth(KC.engine3d.getViewW());
       state.targetFocusZ = 0;
       state.targetSpread = 0.60;
       document.getElementById('spread-slider').value = '60';
       document.getElementById('spread-val').textContent = '60%';
-    } else if (name === 'L3') {
-      state.targetPitch = 0.56;
-      state.targetZoom = 1.06;
-      state.targetFocusZ = 118 + state.targetSpread * 144;
-    } else if (name === 'L2') {
-      state.targetPitch = 0.36;
-      state.targetZoom = 1.02;
-      state.targetFocusZ = 0;
-    } else if (name === 'L1') {
-      state.targetPitch = 0.52;
-      state.targetZoom = 1.12;
-      state.targetFocusZ = -(118 + state.targetSpread * 144);
+      return;
+    }
+    const key = String(name || '').toLowerCase();
+    const lo = LAYER_MAP[key];
+    if (lo) {
+      const { layerGap } = KC.engine3d.getLayoutScales();
+      state.targetPitch = lo.presetPitch;
+      state.targetZoom = lo.presetZoom * (KC.engine3d.getViewW() <= 1366 ? 0.90 : 1.0);
+      state.targetFocusZ = lo.level * layerGap;
     }
   }
 
@@ -85,5 +106,5 @@
     if (state.readerOpen) KC.reader.renderReadingStage();
   }
 
-  KC.simulator = { setMode, updateScenarioBar, stepScenario, applyPreset, updateSimUi };
+  KC.simulator = { setMode, updateScenarioBar, stepScenario, setActiveLayer, applyPreset, updateSimUi };
 })(window);
