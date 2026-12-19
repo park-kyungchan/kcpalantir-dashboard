@@ -37,8 +37,15 @@ JS_ORDER = [
     "glossary-atlas.js",
     "simulator.js",
     "maturity-modal.js",
+    "mobile.js",
     "app.js",
 ]
+
+MANIFEST_BLOCK = (
+    '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">\n'
+    '<link rel="icon" type="image/svg+xml" href="/icons/icon.svg">\n'
+    '<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">'
+)
 
 EXPECTED_NODES = 21
 EXPECTED_EDGES = 40
@@ -340,13 +347,19 @@ def gate4_safety(
     bundled_html: str,
     bundled_js: str,
     css: str,
+    mobile_js: str = "",
+    template_html: str = "",
 ) -> None:
-    """SF-05: report rule ID + source + offset only (never print matched sensitive substring)."""
+    """SF-05 + KM-11: report rule ID + source + offset only (never print matched sensitive substring)."""
     prose_blobs = [
         ("nodes.json", json.dumps(nodes, ensure_ascii=False)),
         ("glossary.json", json.dumps(glossary, ensure_ascii=False)),
         ("scenarios.json", json.dumps(scenarios, ensure_ascii=False)),
     ]
+    if mobile_js:
+        prose_blobs.append(("src/mobile.js", mobile_js))
+    if template_html:
+        prose_blobs.append(("src/index.template.html", template_html))
     for pat in metaphors["patterns"]:
         rx = re.compile(pat["regex"])
         for fname, blob in prose_blobs:
@@ -532,21 +545,25 @@ def main() -> int:
 
     snap_embedded = escape_script_json(snapshot)
     web_html = (
-        tpl.replace("{{STYLE_BLOCK}}", '<link rel="stylesheet" href="/styles.css">')
+        tpl.replace("{{MANIFEST_BLOCK}}", MANIFEST_BLOCK)
+        .replace("{{STYLE_BLOCK}}", '<link rel="stylesheet" href="/styles.css">')
         .replace("{{SNAPSHOT_JSON}}", snap_embedded)
         .replace("{{SCRIPT_BLOCK}}", '<script defer src="/app.js"></script>')
     )
     offline_html = (
-        tpl.replace("{{STYLE_BLOCK}}", f"<style>\n{css}\n</style>")
+        tpl.replace("{{MANIFEST_BLOCK}}", "")
+        .replace("{{STYLE_BLOCK}}", f"<style>\n{css}\n</style>")
         .replace("{{SNAPSHOT_JSON}}", snap_embedded)
         .replace("{{SCRIPT_BLOCK}}", "<script>\n" + bundled_js.replace("</script", "<\\/script") + "\n</script>")
     )
+
+    mobile_js_text = (SRC_DIR / "mobile.js").read_text(encoding="utf-8")
 
     # Gates 1-4 before writing dist
     gate1_schema(snapshot, schema, nodes, edges, glossary, scenarios, metaphors)
     gate2_integrity(nodes, edges, glossary, scenarios)
     bindings_checked = gate3_bindings(nodes, schema)
-    gate4_safety(nodes, glossary, scenarios, metaphors, offline_html, bundled_js, css)
+    gate4_safety(nodes, glossary, scenarios, metaphors, offline_html, bundled_js, css, mobile_js_text, tpl)
 
     # Emit outputs
     DIST_WEB.mkdir(parents=True, exist_ok=True)
@@ -554,6 +571,16 @@ def main() -> int:
     (DIST_WEB / "app.js").write_text(bundled_js, encoding="utf-8")
     (DIST_WEB / "styles.css").write_text(css, encoding="utf-8")
     (DIST_WEB / "snapshot.fallback.json").write_text(json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    manifest_src = SRC_DIR / "manifest.webmanifest"
+    if manifest_src.exists():
+        (DIST_WEB / "manifest.webmanifest").write_text(manifest_src.read_text(encoding="utf-8"), encoding="utf-8")
+    icons_src = SRC_DIR / "icons"
+    if icons_src.is_dir():
+        icons_dst = DIST_WEB / "icons"
+        icons_dst.mkdir(parents=True, exist_ok=True)
+        for ic in icons_src.iterdir():
+            if ic.is_file():
+                shutil.copy2(ic, icons_dst / ic.name)
     offline_path = DIST_DIR / "kc-01-orbital-diorama-globe.html"
     offline_path.write_text(offline_html, encoding="utf-8")
 
@@ -565,12 +592,14 @@ def main() -> int:
     gates_label = "6+5b"
     if args.verify_gate7:
         gate7_result = gate7_chromium(args.require_browser, args.screenshot_dir)
-        if gate7_result.get("status") == "ok":
-            gates_label = "7A"
+        g7a_ok = isinstance(gate7_result.get("gate7a"), dict) and gate7_result["gate7a"].get("status") == "ok"
+        g7b_ok = isinstance(gate7_result.get("gate7b"), dict) and gate7_result["gate7b"].get("status") == "ok"
+        if gate7_result.get("status") == "ok" and g7a_ok and g7b_ok:
+            gates_label = "7A+7B"
         elif gate7_result.get("gate7") == "skipped_no_browser" and not args.require_browser:
             gates_label = "6+5b (gate7 skipped)"
         else:
-            raise SystemExit(f"GATE 7 FAIL: unexpected gate7 result {gate7_result!r}")
+            raise SystemExit(f"GATE 7 FAIL: independent Gate 7A/7B pass required, got {gate7_result!r}")
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     schema_sha = hashlib.sha256(SCHEMA_PATH.read_bytes()).hexdigest()[:16]

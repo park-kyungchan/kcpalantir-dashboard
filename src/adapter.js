@@ -68,8 +68,8 @@
   function isLiveHost() {
     if (window.KC_FORCE_LIVE === true) return true;
     if (window.location.protocol !== 'https:') return false;
-    var h = window.location.hostname;
-    return h === 'kcpalantir.tech' || h === 'www.kcpalantir.tech';
+    var h = window.location.hostname.toLowerCase();
+    return h === 'kcpalantir.tech' || h === 'www.kcpalantir.tech' || h === 'm.kcpalantir.tech';
   }
 
   function notify() {

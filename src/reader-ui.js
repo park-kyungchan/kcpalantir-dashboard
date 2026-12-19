@@ -109,10 +109,11 @@
     if (hudEl) hudEl.textContent = `${learned}/${total}`;
   }
 
-  function openNodeReader(nodeId, switchToTab) {
+  function openNodeReader(nodeId, switchToTab, opts) {
     const canonId = resolveNodeId(nodeId);
     const node = NODE_MAP[canonId];
     if (!node) return;
+    const options = opts || {};
     state.selectedNodeId = canonId;
     state.readerOpen = true;
     state.activeInlineTerm = null;
@@ -125,7 +126,7 @@
     state.targetFocusZ = 0;
     state.targetPanX = 0;
     state.targetPanY = 0;
-    if (viewW > 960) {
+    if (state.viewMode !== 'mobile' && viewW > 960) {
       const wide = state.readerWide;
       state.targetStageShiftRatio = wide ? 0.29 : 0.24;
       state.targetZoom = viewW <= 1440 ? (wide ? 0.54 : 0.62) : (wide ? 0.72 : 0.80);
@@ -136,16 +137,21 @@
     document.body.classList.add('reader-open');
     readerEl.classList.add('is-open');
     readerEl.setAttribute('aria-hidden', 'false');
+    readerEl.inert = false;
     const _hp = document.getElementById('hover-plate');
     if (_hp) {
       _hp.classList.remove('is-visible');
       _hp.setAttribute('aria-hidden', 'true');
     }
 
-    renderReadingStage();
+    if (KC.mobile && typeof KC.mobile.onReaderOpen === 'function') {
+      KC.mobile.onReaderOpen(canonId, options);
+    }
+    renderReadingStage({ preserveState: Boolean(options.preserveState) });
   }
 
-  function closeNodeReader() {
+  function closeNodeReader(opts) {
+    const options = opts || {};
     state.readerOpen = false;
     state.selectedNodeId = null;
     state.activeInlineTerm = null;
@@ -153,15 +159,30 @@
     state.targetFocusX = 0;
     state.targetFocusY = 0;
     state.targetFocusZ = 0;
-    state.targetZoom = KC.defaultZoomForWidth(KC.engine3d.getViewW());
+    if (state.viewMode !== 'mobile') {
+      state.targetZoom = KC.defaultZoomForWidth(KC.engine3d.getViewW());
+    }
     document.body.classList.remove('reader-open');
     readerEl.classList.remove('is-open');
     readerEl.setAttribute('aria-hidden', 'true');
+    readerEl.inert = true;
+    if (KC.mobile && typeof KC.mobile.onReaderClose === 'function') {
+      KC.mobile.onReaderClose(options);
+    }
   }
 
-  function renderReadingStage() {
+  function renderReadingStage(opts) {
+    const options = opts || {};
     const node = NODE_MAP[resolveNodeId(state.selectedNodeId)];
     if (!node) return;
+    const prevScroll = options.preserveState ? readerBodyEl.scrollTop : 0;
+    const prevTerm = options.preserveState ? state.activeInlineTerm : null;
+    const prevTermPara = (() => {
+      if (!prevTerm) return null;
+      const openChip = readerBodyEl.querySelector('.term-chip.is-open');
+      const blk = openChip ? openChip.closest('[data-para]') : null;
+      return blk ? blk.dataset.para : null;
+    })();
 
     const layerObj = getLayerForNode(node);
     const st = KC.bindings.evalStatus(node, KC.snap, state.sim);
@@ -301,19 +322,54 @@
     const idx = TOUR_ORDER.indexOf(node.id);
     const prevId = TOUR_ORDER[(idx - 1 + TOUR_ORDER.length) % TOUR_ORDER.length];
     const nextId = TOUR_ORDER[(idx + 1) % TOUR_ORDER.length];
-    document.getElementById('rs-tour-foot').innerHTML = `
-      <button type="button" class="tour-btn prev" data-jump-node="${escHtml(prevId)}">
-        <span class="tour-dir">← 이전 흐름 (${idx === 0 ? TOUR_ORDER.length : idx}/${TOUR_ORDER.length})</span>
-        <span class="tour-name">${escHtml(KC.bindings.renderTemplate(NODE_MAP[prevId].shortTitle, KC.snap))}</span>
-      </button>
-      <button type="button" class="tour-btn next" data-jump-node="${escHtml(nextId)}">
-        <span class="tour-dir">다음 연결 노드 (${((idx + 1) % TOUR_ORDER.length) + 1}/${TOUR_ORDER.length}) →</span>
-        <span class="tour-name">${escHtml(KC.bindings.renderTemplate(NODE_MAP[nextId].shortTitle, KC.snap))}</span>
-      </button>
-    `;
+    const footEl = document.getElementById('rs-tour-foot');
+    if (state.viewMode === 'mobile') {
+      // KM-9: mobile Reader footer renders real KC.EDGES upstream/downstream hops
+      const upIds = Array.from(new Set(EDGES.filter((e) => e.to === node.id).map((e) => e.from)));
+      const downIds = Array.from(new Set(EDGES.filter((e) => e.from === node.id).map((e) => e.to)));
+      const hopChips = [
+        ...upIds.slice(0, 3).map((nid) => `<button type="button" class="rs-edge-hop is-up" data-jump-node="${escHtml(nid)}">← ${escHtml(KC.bindings.renderTemplate(NODE_MAP[nid]?.shortTitle || nid, KC.snap))}</button>`),
+        ...downIds.slice(0, 3).map((nid) => `<button type="button" class="rs-edge-hop is-down" data-jump-node="${escHtml(nid)}">→ ${escHtml(KC.bindings.renderTemplate(NODE_MAP[nid]?.shortTitle || nid, KC.snap))}</button>`)
+      ];
+      footEl.innerHTML = hopChips.length
+        ? `<div class="rs-edge-hop-rail" aria-label="직접 연결된 노드 이동">${hopChips.join('')}</div>`
+        : `<button type="button" class="tour-btn next" data-jump-node="${escHtml(nextId)}"><span class="tour-dir">다음 노드 →</span><span class="tour-name">${escHtml(KC.bindings.renderTemplate(NODE_MAP[nextId].shortTitle, KC.snap))}</span></button>`;
+    } else {
+      footEl.innerHTML = `
+        <button type="button" class="tour-btn prev" data-jump-node="${escHtml(prevId)}">
+          <span class="tour-dir">← 이전 흐름 (${idx === 0 ? TOUR_ORDER.length : idx}/${TOUR_ORDER.length})</span>
+          <span class="tour-name">${escHtml(KC.bindings.renderTemplate(NODE_MAP[prevId].shortTitle, KC.snap))}</span>
+        </button>
+        <button type="button" class="tour-btn next" data-jump-node="${escHtml(nextId)}">
+          <span class="tour-dir">다음 연결 노드 (${((idx + 1) % TOUR_ORDER.length) + 1}/${TOUR_ORDER.length}) →</span>
+          <span class="tour-name">${escHtml(KC.bindings.renderTemplate(NODE_MAP[nextId].shortTitle, KC.snap))}</span>
+        </button>
+      `;
+    }
 
-    readerBodyEl.scrollTop = 0;
-    progressFillEl.style.width = '0%';
+    if (options.preserveState) {
+      if (prevTerm) {
+        const scope = prevTermPara ? readerBodyEl.querySelector(`[data-para="${CSS.escape(prevTermPara)}"]`) : readerBodyEl;
+        const chipBtn = scope ? scope.querySelector(`.term-chip[data-term="${CSS.escape(prevTerm)}"]`) : null;
+        if (chipBtn) {
+          state.activeInlineTerm = prevTerm;
+          chipBtn.classList.add('is-open');
+          const slot = scope.querySelector('.inline-concept-slot');
+          if (slot) slot.innerHTML = renderInlineConceptHtml(prevTerm);
+        }
+      }
+      if (typeof readerBodyEl.scrollTo === 'function') {
+        readerBodyEl.scrollTo({ top: prevScroll, behavior: 'instant' });
+      } else {
+        readerBodyEl.scrollTop = prevScroll;
+      }
+      const max = readerBodyEl.scrollHeight - readerBodyEl.clientHeight;
+      const pct = max > 0 ? Math.min(100, Math.max(0, (readerBodyEl.scrollTop / max) * 100)) : 0;
+      progressFillEl.style.width = pct.toFixed(1) + '%';
+    } else {
+      readerBodyEl.scrollTop = 0;
+      progressFillEl.style.width = '0%';
+    }
   }
 
   function renderTermCardHtml(term) {
@@ -404,12 +460,18 @@
     }
 
     if (e.target.closest('#btn-open-atlas-from-tab')) {
-      KC.atlas.openConceptAtlas('');
+      if (state.viewMode === 'mobile' && KC.mobile && typeof KC.mobile.openGlossaryTab === 'function') {
+        closeNodeReader();
+        KC.mobile.openGlossaryTab('');
+      } else {
+        KC.atlas.openConceptAtlas('');
+      }
     }
   });
 
-  // Hover tooltip for inline term chips
+  // Hover tooltip for inline term chips (desktop/non-mobile only)
   readerBodyEl.addEventListener('mouseover', (e) => {
+    if (state.viewMode === 'mobile') return;
     const chip = e.target.closest('.term-chip');
     if (!chip) return;
     const info = GLOSSARY[chip.dataset.term];
@@ -441,17 +503,13 @@
     saveLearnedSet();
     updateMasteryCounters();
     if (state.readerOpen) {
-      const prevScroll = readerBodyEl.scrollTop;
-      const openTerm = state.activeInlineTerm;
-      renderReadingStage();
-      readerBodyEl.scrollTop = prevScroll;
-      if (openTerm) {
-        const btn = readerBodyEl.querySelector(`.term-chip[data-term="${CSS.escape(openTerm)}"]`);
-        if (btn) btn.click();
-      }
+      renderReadingStage({ preserveState: true });
     }
     if (document.getElementById('modal-atlas').classList.contains('is-open')) {
       KC.atlas.renderConceptAtlas();
+    }
+    if (KC.mobile && typeof KC.mobile.onMasteryChange === 'function') {
+      KC.mobile.onMasteryChange();
     }
   }
 

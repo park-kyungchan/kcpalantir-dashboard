@@ -8,19 +8,65 @@
   let viewW = window.innerWidth;
   let viewH = window.innerHeight;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let lastCanvasRect = { left: 0, top: 0, width: viewW, height: viewH };
+
+  function measureCanvasContainer() {
+    if (state.viewMode === 'mobile') {
+      const mobileMain = document.getElementById('mobile-orbit-stage');
+      if (mobileMain) {
+        const r = mobileMain.getBoundingClientRect();
+        if (r.width >= 40 && r.height >= 40) {
+          return { left: r.left, top: r.top, width: Math.round(r.width), height: Math.round(r.height) };
+        }
+      }
+    }
+    return { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+  }
 
   function resizeCanvas() {
-    viewW = window.innerWidth;
-    viewH = window.innerHeight;
+    const rect = measureCanvasContainer();
+    lastCanvasRect = rect;
+    viewW = rect.width;
+    viewH = rect.height;
     dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(viewW * dpr);
-    canvas.height = Math.round(viewH * dpr);
+    canvas.width = Math.max(1, Math.round(viewW * dpr));
+    canvas.height = Math.max(1, Math.round(viewH * dpr));
     canvas.style.width = viewW + 'px';
     canvas.style.height = viewH + 'px';
+    if (state.viewMode === 'mobile') {
+      canvas.style.left = Math.round(rect.left) + 'px';
+      canvas.style.top = Math.round(rect.top) + 'px';
+      canvas.style.right = 'auto';
+      canvas.style.bottom = 'auto';
+    } else {
+      canvas.style.left = '0px';
+      canvas.style.top = '0px';
+      canvas.style.right = '';
+      canvas.style.bottom = '';
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function getCanvasRect() {
+    const r = canvas.getBoundingClientRect();
+    if (r.width >= 1 && r.height >= 1) {
+      lastCanvasRect = { left: r.left, top: r.top, width: r.width, height: r.height };
+    }
+    return lastCanvasRect;
   }
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
+  // KF-3: observe mobile Orbit stage rect changes so backing buffer stays synced when rail/peek resizes
+  if (typeof ResizeObserver === 'function') {
+    const mobileStageEl = document.getElementById('mobile-orbit-stage');
+    if (mobileStageEl) {
+      const stageObs = new ResizeObserver(() => {
+        if (state.viewMode === 'mobile' && state.mobileTab === 'orbit') {
+          resizeCanvas();
+        }
+      });
+      stageObs.observe(mobileStageEl);
+    }
+  }
 
   // Single layout scale formula shared by node projection and orbital rings
   function getLayoutScales() {
@@ -56,11 +102,16 @@
 
     const camDist = 1180;
     const persp = camDist / Math.max(240, camDist + y2);
-    const baseScale = Math.min(viewW, viewH) / 900;
+    const isMob = state.viewMode === 'mobile';
+    // KF-3: fit both width and height on mobile landscape so nodes never clip vertically
+    const baseScale = isMob
+      ? (viewW > viewH ? Math.min(Math.max(viewW, 300) / 1020, Math.max(viewH, 160) / 680) : Math.max(viewW, 300) / 1020)
+      : Math.min(viewW, viewH) / 900;
     const scale = persp * state.zoom * baseScale;
 
-    const centerX = viewW * (0.5 - state.stageShiftRatio) + state.panX;
-    const centerY = viewH * 0.475 + state.panY;
+    const shift = isMob ? 0 : state.stageShiftRatio;
+    const centerX = viewW * (0.5 - shift) + state.panX;
+    const centerY = viewH * (isMob ? 0.50 : 0.475) + state.panY;
 
     return {
       sx: centerX + x1 * scale,
@@ -161,10 +212,13 @@
 
     // Project all 21 nodes
     state.projected.clear();
+    const isMob = state.viewMode === 'mobile';
+    const minHit = isMob ? 32 : 30;
+    state.hitRadiusPx = minHit;
     const renderItems = NODES.map((node) => {
       const w = getNodeWorldPos(node);
       const p = project3D(w.x, w.y, w.z);
-      const hitRadius = Math.max(30, 24 * p.scale);
+      const hitRadius = Math.max(minHit, (isMob ? 26 : 24) * p.scale);
       const item = { node, world: w, p, hitRadius };
       state.projected.set(node.id, { sx: p.sx, sy: p.sy, depth: p.depth, scale: p.scale, hitRadius });
       return item;
@@ -335,9 +389,12 @@
    * ========================================================================= */
   const hoverPlateEl = document.getElementById('hover-plate');
 
-  function pickFrontMostNode(mx, my) {
+  function pickFrontMostNode(mx, my, opts) {
+    const isTouchPick = Boolean((opts && opts.isTouch) || state.viewMode === 'mobile');
+    const minRadius = isTouchPick ? Math.max(32, Number((opts && opts.minHitRadius) || 32)) : 0;
     let best = null;
     let bestScore = Infinity;
+    let bestDepth = Infinity;
     const hasFilter = state.activeLayer !== 'ALL';
     for (const node of NODES) {
       const p = state.projected.get(node.id);
@@ -345,13 +402,25 @@
       const dx = mx - p.sx;
       const dy = my - p.sy;
       const dist = Math.hypot(dx, dy);
-      if (dist <= p.hitRadius) {
+      const effRadius = isTouchPick ? Math.max(p.hitRadius, minRadius) : p.hitRadius;
+      if (dist <= effRadius) {
         // Focused layer always gets priority over dimmed layers (MF-12)
         const layerPenalty = hasFilter && getLayerForNode(node).id !== state.activeLayer ? 10000 : 0;
-        const score = layerPenalty + p.depth;
-        if (score < bestScore) {
-          bestScore = score;
-          best = node;
+        if (isTouchPick) {
+          // Mobile/touch tie-break: (1) focused layer, (2) closest distance, (3) frontmost depth
+          const score = layerPenalty + dist;
+          if (score < bestScore - 0.5 || (Math.abs(score - bestScore) <= 0.5 && p.depth < bestDepth)) {
+            bestScore = score;
+            bestDepth = p.depth;
+            best = node;
+          }
+        } else {
+          // Desktop precision scoring preserved verbatim
+          const score = layerPenalty + p.depth;
+          if (score < bestScore) {
+            bestScore = score;
+            best = node;
+          }
         }
       }
     }
@@ -416,6 +485,7 @@
   KC.engine3d = {
     canvas,
     resizeCanvas,
+    getCanvasRect,
     getLayoutScales,
     getNodeWorldPos,
     project3D,

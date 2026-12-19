@@ -18,6 +18,20 @@
     window.setTimeout(() => atlasSearchInput.focus(), 40);
   }
 
+  function filterTerms(category, query) {
+    const cat = category || 'ALL';
+    const q = (query || '').trim().toLowerCase();
+    return Object.keys(GLOSSARY).filter((term) => {
+      const info = GLOSSARY[term];
+      if (cat !== 'ALL' && info.category !== cat) return false;
+      if (!q) return true;
+      return term.toLowerCase().includes(q)
+        || info.meaning.toLowerCase().includes(q)
+        || info.example.toLowerCase().includes(q)
+        || info.category.toLowerCase().includes(q);
+    });
+  }
+
   function renderConceptAtlas() {
     const total = Object.keys(GLOSSARY).length;
     document.getElementById('atlas-sub').textContent =
@@ -29,16 +43,7 @@
       </button>
     `).join('');
 
-    const q = (state.atlasQuery || '').trim().toLowerCase();
-    const matched = Object.keys(GLOSSARY).filter((term) => {
-      const info = GLOSSARY[term];
-      if (state.atlasCategory !== 'ALL' && info.category !== state.atlasCategory) return false;
-      if (!q) return true;
-      return term.toLowerCase().includes(q)
-        || info.meaning.toLowerCase().includes(q)
-        || info.example.toLowerCase().includes(q)
-        || info.category.toLowerCase().includes(q);
-    });
+    const matched = filterTerms(state.atlasCategory, state.atlasQuery);
 
     const grid = document.getElementById('atlas-grid');
     grid.innerHTML = matched.length
@@ -81,5 +86,5 @@
     renderConceptAtlas();
   });
 
-  KC.atlas = { atlasModal, openConceptAtlas, renderConceptAtlas };
+  KC.atlas = { atlasModal, openConceptAtlas, renderConceptAtlas, CATEGORIES, filterTerms };
 })(window);

@@ -2,11 +2,14 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy':
     "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  'X-Frame-Options': 'DENY',
   'X-Robots-Tag': 'noindex, nofollow, noarchive',
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff'
 };
 
+const PRIMARY_HOST = 'kcpalantir.tech';
+const MOBILE_HOST = 'm.kcpalantir.tech';
 const KV_SNAPSHOT_KEY = 'latest_snapshot_v1';
 const JWKS_TTL_MS = 5 * 60 * 1000;
 const JWKS_FORCE_REFRESH_COOLDOWN_MS = 15 * 1000;
@@ -14,6 +17,63 @@ let jwksCache = { url: '', fetchedAt: 0, keys: [] };
 
 const FORBIDDEN_RE =
   /(sk-ant-|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|tskey-[A-Za-z0-9_-]{10,}|KRW-\d+|₩\d+|\b(academy|education-dc-gang-a|student|dailyrecord|counseling|alimtalk)\b|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i;
+
+// Narrow classifier for Cloudflare KV 429 / rate-limit errors (KM-4).
+// Generic storage errors fall through to 503 kv_write_failed.
+const KV_RATE_LIMIT_RE =
+  /(?:\b429\b|too many requests|rate[-_\s]?limit(?:ed)?\s+exceeded|daily\s+(?:kv\s+)?write\s+limit|write\s+quota\s+exceeded)/i;
+
+function parseAudList(raw) {
+  if (Array.isArray(raw)) {
+    return [...new Set(raw.map((s) => String(s || '').trim()).filter(Boolean))];
+  }
+  return [...new Set(
+    String(raw || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+  )];
+}
+
+function resolveOwnerAuthConfig(env, hostname) {
+  const host = String(hostname || '').toLowerCase();
+  if (host === PRIMARY_HOST) {
+    const auds = parseAudList([
+      ...parseAudList(env.CF_ACCESS_OWNER_AUD),
+      ...parseAudList(env.CF_ACCESS_OWNER_AUDS)
+    ]);
+    if (auds.length === 0) {
+      return { ok: false, error: 'access_not_configured' };
+    }
+    return { ok: true, mode: 'primary', auds };
+  }
+  if (host === MOBILE_HOST) {
+    const rawMode = String(env.CF_ACCESS_MOBILE_AUTH_MODE || '').trim().toLowerCase();
+    const mobileAuds = parseAudList(env.CF_ACCESS_MOBILE_OWNER_AUD);
+    if (rawMode === 'dedicated') {
+      if (mobileAuds.length === 0) {
+        return { ok: false, error: 'mobile_access_not_configured' };
+      }
+      return { ok: true, mode: 'dedicated', auds: mobileAuds };
+    }
+    if (rawMode === 'shared') {
+      const ownerAuds = parseAudList([
+        ...parseAudList(env.CF_ACCESS_OWNER_AUD),
+        ...parseAudList(env.CF_ACCESS_OWNER_AUDS)
+      ]);
+      if (ownerAuds.length === 0) {
+        return { ok: false, error: 'access_not_configured' };
+      }
+      return { ok: true, mode: 'shared', auds: ownerAuds };
+    }
+    // KF-1: require explicit 'shared' or 'dedicated' mode on m.kcpalantir.tech (never infer)
+    if (rawMode === '') {
+      return { ok: false, error: 'mobile_auth_mode_required' };
+    }
+    return { ok: false, error: 'invalid_mobile_auth_mode' };
+  }
+  return { ok: false, error: 'host_not_allowed' };
+}
 
 function base64UrlToBytes(b64u) {
   if (typeof b64u !== 'string' || !/^[A-Za-z0-9_-]+$/.test(b64u)) return null;
@@ -57,11 +117,12 @@ async function fetchJwksKeys(teamDomain, forceRefresh, env) {
   return keys;
 }
 
-async function verifyAccessJwt(request, env, expectedAud, nowSec) {
-  const teamDomain = (env.CF_ACCESS_TEAM_DOMAIN || '').replace(/\/+$/, '');
-  if (!teamDomain || !expectedAud) {
-    // Fallback mode when JWKS env vars are intentionally omitted in local unit harnesses
-    return { ok: true, mode: 'header_only' };
+// Fail-closed RS256 JWKS verification (KM-1): never bypasses when config is missing.
+async function verifyAccessJwt(request, env, allowedAudsInput, nowSec) {
+  const teamDomain = String(env.CF_ACCESS_TEAM_DOMAIN || '').trim().replace(/\/+$/, '');
+  const allowedAuds = parseAudList(allowedAudsInput);
+  if (!teamDomain || allowedAuds.length === 0) {
+    return { ok: false, error: 'access_not_configured' };
   }
   const token = (request.headers.get('Cf-Access-Jwt-Assertion') || '').trim();
   if (!token) {
@@ -84,7 +145,7 @@ async function verifyAccessJwt(request, env, expectedAud, nowSec) {
     return { ok: false, error: 'invalid_access_issuer' };
   }
   const audList = Array.isArray(payload.aud) ? payload.aud : typeof payload.aud === 'string' ? [payload.aud] : [];
-  if (!audList.includes(expectedAud)) {
+  if (!audList.some((a) => typeof a === 'string' && allowedAuds.includes(a))) {
     return { ok: false, error: 'invalid_access_aud' };
   }
   if (typeof payload.exp !== 'number' || payload.exp < nowSec - 30) {
@@ -221,7 +282,7 @@ function validateSnapshotPayload(rawText) {
   let parsed;
   try {
     parsed = JSON.parse(rawText);
-  } catch (_err) {
+  } catch {
     return { ok: false, reason: 'invalid_json' };
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -239,25 +300,29 @@ function validateSnapshotPayload(rawText) {
   return { ok: true, parsed };
 }
 
-async function handleIngest(request, env, nowSec) {
+function isKvRateLimitError(err) {
+  if (err && (err.status === 429 || err.statusCode === 429 || err.code === 429)) {
+    return true;
+  }
+  const msg = String(err && err.message ? err.message : err || '');
+  return KV_RATE_LIMIT_RE.test(msg);
+}
+
+async function handleIngest(request, env, hostname, nowSec) {
   const maxBytes = Number(env.MAX_INGEST_BYTES || 262144);
   const maxSkew = Number(env.MAX_CLOCK_SKEW_SECONDS || 60);
 
+  if (hostname !== PRIMARY_HOST) {
+    return jsonResponse({ error: 'ingest_host_not_allowed' }, 403);
+  }
   if (!env.INGEST_HMAC_SECRET) {
     return jsonResponse({ error: 'ingest_not_configured' }, 503);
   }
-  if (env.REQUIRE_CF_ACCESS_HEADER === 'true') {
-    if (env.CF_ACCESS_TEAM_DOMAIN && env.CF_ACCESS_INGEST_AUD) {
-      const jwtCheck = await verifyAccessJwt(request, env, env.CF_ACCESS_INGEST_AUD, nowSec);
-      if (!jwtCheck.ok) {
-        return jsonResponse({ error: jwtCheck.error }, 403);
-      }
-    } else if (
-      !request.headers.get('Cf-Access-Jwt-Assertion') &&
-      !request.headers.get('CF-Access-Client-Id')
-    ) {
-      return jsonResponse({ error: 'service_auth_required' }, 403);
-    }
+
+  // Always fail closed with RS256 JWKS verification against CF_ACCESS_INGEST_AUD (KM-1)
+  const jwtCheck = await verifyAccessJwt(request, env, env.CF_ACCESS_INGEST_AUD, nowSec);
+  if (!jwtCheck.ok) {
+    return jsonResponse({ error: jwtCheck.error }, 403);
   }
 
   const tsHeader = request.headers.get('X-Dashboard-Timestamp') || '';
@@ -287,7 +352,24 @@ async function handleIngest(request, env, nowSec) {
     return jsonResponse({ error: check.reason }, 422);
   }
 
-  await env.SNAPSHOT_KV.put(KV_SNAPSHOT_KEY, bodyRes.text);
+  try {
+    await env.SNAPSHOT_KV.put(KV_SNAPSHOT_KEY, bodyRes.text);
+  } catch (err) {
+    const rateLimited = isKvRateLimitError(err);
+    console.log(
+      JSON.stringify({
+        event: rateLimited ? 'ingest_kv_quota_exceeded' : 'ingest_kv_write_failed',
+        snapshot_rev: check.parsed.snapshot_rev,
+        status: rateLimited ? 429 : 503
+      })
+    );
+    if (rateLimited) {
+      // Retry-After is advisory backoff; it does not guarantee daily KV quota reset.
+      return jsonResponse({ error: 'kv_write_quota_exceeded' }, 429, { 'Retry-After': '3600' });
+    }
+    return jsonResponse({ error: 'kv_write_failed' }, 503);
+  }
+
   console.log(
     JSON.stringify({
       event: 'ingest_accepted',
@@ -301,25 +383,31 @@ async function handleIngest(request, env, nowSec) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const hostname = url.hostname.toLowerCase();
     const nowSec = Math.floor(Date.now() / 1000);
 
     if (url.pathname === '/_internal/ingest') {
       if (request.method !== 'POST') {
         return jsonResponse({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
       }
-      return handleIngest(request, env, nowSec);
+      return handleIngest(request, env, hostname, nowSec);
+    }
+
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return jsonResponse({ error: 'method_not_allowed' }, 405, { Allow: 'GET, HEAD' });
+    }
+
+    // Fail-closed host & AUD resolution across ALL protected read paths (KM-1, KM-2)
+    const authCfg = resolveOwnerAuthConfig(env, hostname);
+    if (!authCfg.ok) {
+      return jsonResponse({ error: authCfg.error }, 403);
+    }
+    const jwtCheck = await verifyAccessJwt(request, env, authCfg.auds, nowSec);
+    if (!jwtCheck.ok) {
+      return jsonResponse({ error: jwtCheck.error }, 403);
     }
 
     if (url.pathname === '/api/v1/snapshot') {
-      if (request.method !== 'GET' && request.method !== 'HEAD') {
-        return jsonResponse({ error: 'method_not_allowed' }, 405, { Allow: 'GET, HEAD' });
-      }
-      if (env.REQUIRE_CF_ACCESS_HEADER === 'true' && env.CF_ACCESS_TEAM_DOMAIN && env.CF_ACCESS_OWNER_AUD) {
-        const jwtCheck = await verifyAccessJwt(request, env, env.CF_ACCESS_OWNER_AUD, nowSec);
-        if (!jwtCheck.ok) {
-          return jsonResponse({ error: jwtCheck.error }, 403);
-        }
-      }
       const raw = await env.SNAPSHOT_KV.get(KV_SNAPSHOT_KEY);
       if (!raw) {
         return jsonResponse({ error: 'snapshot_unavailable' }, 503);
@@ -335,21 +423,29 @@ export default {
       );
     }
 
-    if (request.method !== 'GET' && request.method !== 'HEAD') {
-      return jsonResponse({ error: 'method_not_allowed' }, 405, { Allow: 'GET, HEAD' });
-    }
-
-    if (env.REQUIRE_CF_ACCESS_HEADER === 'true' && env.CF_ACCESS_TEAM_DOMAIN && env.CF_ACCESS_OWNER_AUD) {
-      const jwtCheck = await verifyAccessJwt(request, env, env.CF_ACCESS_OWNER_AUD, nowSec);
-      if (!jwtCheck.ok) {
-        return jsonResponse({ error: jwtCheck.error }, 403);
-      }
-    }
-
     if (!env.ASSETS || typeof env.ASSETS.fetch !== 'function') {
       return jsonResponse({ error: 'assets_unavailable' }, 503);
     }
-    const assetRes = await env.ASSETS.fetch(request);
+
+    // KM-3: rewrite /m and /m/ internally to canonical root `/` (NOT `/index.html`,
+    // which triggers auto-trailing-slash 308 redirect), preserving query & GET/HEAD.
+    let assetRequest = request;
+    if (url.pathname === '/m' || url.pathname === '/m/') {
+      const canonicalUrl = new URL('/', url.origin);
+      canonicalUrl.search = url.search;
+      assetRequest = new Request(canonicalUrl.toString(), {
+        method: request.method,
+        headers: request.headers
+      });
+    }
+
+    const assetRes = await env.ASSETS.fetch(assetRequest);
+    if (url.pathname === '/manifest.webmanifest' && assetRes.ok) {
+      return withSecurityHeaders(assetRes, {
+        'Content-Type': 'application/manifest+json; charset=utf-8',
+        'Cache-Control': 'private, max-age=300'
+      });
+    }
     return withSecurityHeaders(assetRes);
   }
 };

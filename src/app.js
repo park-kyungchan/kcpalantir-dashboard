@@ -2,7 +2,7 @@
   'use strict';
   const KC = window.KC;
   const { state, NODES, NODE_MAP, TOUR_ORDER, REDUCED_MOTION, escHtml, applyTheme, getLayerForNode, resolveNodeId } = KC;
-  const { canvas, pickFrontMostNode, updateHoverNameplate, drawScene, getActiveScenarioStep, getViewW } = KC.engine3d;
+  const { canvas, pickFrontMostNode, updateHoverNameplate, drawScene, getActiveScenarioStep, getViewW, getCanvasRect } = KC.engine3d;
   const { openNodeReader, closeNodeReader, renderReadingStage, setHighlightedTerm, updateMasteryCounters } = KC.reader;
   const { atlasModal, openConceptAtlas } = KC.atlas;
   const { setMode, updateScenarioBar, stepScenario, setActiveLayer, applyPreset, updateSimUi } = KC.simulator;
@@ -16,14 +16,53 @@
 
   let rafId = null;
   let loopHalted = false;
+  let lastTs = 0;
+  let lastIdleDrawTs = 0;
+  let scenarioIntervalId = null;
+
+  // Multi-touch pointer state (KM-7)
+  const activePointers = new Map();
+  let pinchState = null;
+  let suppressTapUntilMs = 0;
+  let totalDragDist = 0;
+  let pinchOccurredInGesture = false;
+
+  function toCanvasCoords(clientX, clientY) {
+    const r = getCanvasRect();
+    return { x: clientX - r.left, y: clientY - r.top };
+  }
+
+  function shouldRunRaf() {
+    if (loopHalted || document.hidden) return false;
+    return state.viewMode !== 'mobile' || state.mobileTab === 'orbit';
+  }
+
+  function stopRaf() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function ensureRafRunning() {
+    if (!shouldRunRaf()) {
+      stopRaf();
+      return;
+    }
+    if (rafId === null) {
+      lastTs = 0;
+      rafId = requestAnimationFrame(frame);
+    }
+  }
 
   function showRenderError(err) {
     const msg = err && err.message ? err.message : String(err);
     state.renderError = msg;
     loopHalted = true;
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
+    stopRaf();
+    if (scenarioIntervalId !== null) {
+      clearInterval(scenarioIntervalId);
+      scenarioIntervalId = null;
     }
     if (errBannerEl) {
       errBannerEl.setAttribute('data-render-error', '1');
@@ -95,13 +134,15 @@
     updateKbdNodeList();
   }
 
-  // Expose deterministic runtime diagnostics for Gate 7A verification (MF-02, MF-04)
+  // Expose deterministic runtime diagnostics for Gate 7A + 7B verification (MF-02, MF-04, KM-10)
   function updateDebugHandle() {
     const counts = {};
     NODES.forEach((n) => {
       const code = getLayerForNode(n).id;
       counts[code] = (counts[code] || 0) + 1;
     });
+    const aState = window.KC_DASHBOARD_ADAPTER.getState();
+    const os = (KC.snap && KC.snap.ontology_schema) || {};
     window.__KC_DEBUG__ = {
       projectedCount: state.projected.size,
       renderedNodeCount: state.renderedNodeCount,
@@ -117,12 +158,32 @@
       selectedNodeId: state.selectedNodeId,
       hoveredNodeId: state.hoveredNodeId,
       sim: Object.assign({}, state.sim),
-      adapterMode: window.KC_DASHBOARD_ADAPTER.getState().mode,
-      adapterStale: window.KC_DASHBOARD_ADAPTER.getState().stale,
-      adapterFetchError: window.KC_DASHBOARD_ADAPTER.getState().fetchError,
-      adapterAuthExpired: window.KC_DASHBOARD_ADAPTER.getState().authExpired
+      adapterMode: aState.mode,
+      adapterStale: aState.stale,
+      adapterFetchError: aState.fetchError,
+      adapterAuthExpired: aState.authExpired,
+      viewMode: state.viewMode,
+      mobileTab: state.mobileTab,
+      sheetDetent: state.sheetDetent,
+      hitRadiusPx: state.hitRadiusPx,
+      lastPointerType: state.lastPointerType,
+      rafActive: rafId !== null,
+      zoom: state.zoom,
+      targetZoom: state.targetZoom,
+      canvasWidth: KC.engine3d.getViewW(),
+      canvasHeight: KC.engine3d.getViewH(),
+      liveVersion: os.live_version != null ? os.live_version : null,
+      snapshotRev: KC.snap && KC.snap.snapshot_rev != null ? KC.snap.snapshot_rev : null
     };
   }
+
+  KC.appHooks = {
+    updateDebugHandle: updateDebugHandle,
+    onViewOrTabChange: function () {
+      ensureRafRunning();
+      updateDebugHandle();
+    }
+  };
 
   // Register primary 3D orbital view plugin
   KC.registerView('orbital-3d', {
@@ -131,34 +192,106 @@
     render: drawScene,
     onSnapshot: function () {
       updateHudClock();
-      if (state.readerOpen) renderReadingStage();
+      if (state.readerOpen) renderReadingStage({ preserveState: true });
       if (atlasModal && atlasModal.classList.contains('is-open')) KC.atlas.renderConceptAtlas();
       if (matModal && matModal.classList.contains('is-open')) renderMaturityModal();
       if (state.hoveredNodeId) updateHoverNameplate();
+      if (KC.mobile && typeof KC.mobile.onSnapshot === 'function') KC.mobile.onSnapshot();
       updateDebugHandle();
     }
   });
 
-  // Pointer controls
+  // Pointer & Multi-Touch controls (KM-6, KM-7)
+  function initPinchFromActivePointers() {
+    const pts = Array.from(activePointers.values());
+    if (pts.length < 2) {
+      pinchState = null;
+      return;
+    }
+    const dx = pts[1].x - pts[0].x;
+    const dy = pts[1].y - pts[0].y;
+    pinchState = {
+      startDist: Math.max(12, Math.hypot(dx, dy)),
+      startZoom: state.targetZoom,
+      midX: (pts[0].x + pts[1].x) * 0.5,
+      midY: (pts[0].y + pts[1].y) * 0.5
+    };
+    pinchOccurredInGesture = true;
+    state.dragMoved = true;
+  }
+
+  function clearPointer(pointerId, isCancel) {
+    activePointers.delete(pointerId);
+    if (activePointers.size < 2 && pinchState) {
+      pinchState = null;
+      suppressTapUntilMs = Date.now() + 260;
+      if (activePointers.size === 1) {
+        const rem = activePointers.values().next().value;
+        state.dragStartX = rem.x;
+        state.dragStartY = rem.y;
+        state.dragMoved = true;
+      }
+    }
+    if (activePointers.size === 0) {
+      state.dragging = false;
+      if (isCancel) {
+        totalDragDist = 999;
+        state.dragMoved = true;
+      }
+    }
+  }
+
   canvas.addEventListener('pointerdown', (e) => {
-    canvas.setPointerCapture(e.pointerId);
-    state.dragging = true;
-    state.dragShift = e.shiftKey;
-    state.dragStartX = e.clientX;
-    state.dragStartY = e.clientY;
-    state.dragMoved = false;
+    state.lastPointerType = e.pointerType || 'mouse';
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    const loc = toCanvasCoords(e.clientX, e.clientY);
+    activePointers.set(e.pointerId, { x: loc.x, y: loc.y });
     state.autoOrbit = false;
+    if (activePointers.size === 1) {
+      state.dragging = true;
+      state.dragShift = e.shiftKey;
+      state.dragStartX = loc.x;
+      state.dragStartY = loc.y;
+      state.dragMoved = false;
+      totalDragDist = 0;
+      pinchOccurredInGesture = false;
+      pinchState = null;
+    } else if (activePointers.size >= 2) {
+      initPinchFromActivePointers();
+    }
   });
 
   canvas.addEventListener('pointermove', (e) => {
-    state.pointerX = e.clientX;
-    state.pointerY = e.clientY;
-    if (state.dragging) {
-      const dx = e.clientX - state.dragStartX;
-      const dy = e.clientY - state.dragStartY;
-      if (Math.hypot(dx, dy) > 4) state.dragMoved = true;
-      state.dragStartX = e.clientX;
-      state.dragStartY = e.clientY;
+    const loc = toCanvasCoords(e.clientX, e.clientY);
+    state.pointerX = loc.x;
+    state.pointerY = loc.y;
+    if (activePointers.has(e.pointerId)) {
+      activePointers.set(e.pointerId, { x: loc.x, y: loc.y });
+    }
+    if (activePointers.size >= 2) {
+      if (!pinchState) initPinchFromActivePointers();
+      const pts = Array.from(activePointers.values());
+      const dist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      const ratio = dist / pinchState.startDist;
+      state.targetZoom = Math.max(0.55, Math.min(2.15, pinchState.startZoom * ratio));
+      const midX = (pts[0].x + pts[1].x) * 0.5;
+      const midY = (pts[0].y + pts[1].y) * 0.5;
+      state.targetPanX = Math.max(-320, Math.min(320, state.targetPanX + (midX - pinchState.midX)));
+      state.targetPanY = Math.max(-240, Math.min(240, state.targetPanY + (midY - pinchState.midY)));
+      pinchState.midX = midX;
+      pinchState.midY = midY;
+      hoverPlateEl.classList.remove('is-visible');
+      hoverPlateEl.setAttribute('aria-hidden', 'true');
+      return;
+    }
+    if (state.dragging && activePointers.size === 1) {
+      const dx = loc.x - state.dragStartX;
+      const dy = loc.y - state.dragStartY;
+      totalDragDist += Math.hypot(dx, dy);
+      const tapSlop = (e.pointerType === 'touch' || state.viewMode === 'mobile') ? 6 : 4;
+      if (totalDragDist > tapSlop) state.dragMoved = true;
+      state.dragStartX = loc.x;
+      state.dragStartY = loc.y;
       if (state.dragShift || e.shiftKey) {
         state.targetPanX = Math.max(-320, Math.min(320, state.targetPanX + dx));
         state.targetPanY = Math.max(-240, Math.min(240, state.targetPanY + dy));
@@ -170,26 +303,42 @@
       hoverPlateEl.setAttribute('aria-hidden', 'true');
       return;
     }
-    const hit = pickFrontMostNode(e.clientX, e.clientY);
-    state.hoveredNodeId = hit ? hit.id : null;
-    canvas.classList.toggle('is-hovering', Boolean(hit));
-    updateHoverNameplate();
-    updateDebugHandle();
+    if (state.viewMode !== 'mobile') {
+      const hit = pickFrontMostNode(loc.x, loc.y);
+      state.hoveredNodeId = hit ? hit.id : null;
+      canvas.classList.toggle('is-hovering', Boolean(hit));
+      updateHoverNameplate();
+      updateDebugHandle();
+    }
   });
 
   canvas.addEventListener('pointerup', (e) => {
-    const wasClick = state.dragging && !state.dragMoved;
-    state.dragging = false;
+    const loc = toCanvasCoords(e.clientX, e.clientY);
+    const wasTouch = e.pointerType === 'touch' || state.viewMode === 'mobile';
+    const wasSingleGesture = activePointers.size === 1 && !pinchOccurredInGesture && Date.now() > suppressTapUntilMs;
+    const wasClick = state.dragging && !state.dragMoved && wasSingleGesture;
+    clearPointer(e.pointerId, false);
     try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
     if (wasClick) {
-      const hit = pickFrontMostNode(e.clientX, e.clientY);
-      if (hit) openNodeReader(hit.id);
+      const hit = pickFrontMostNode(loc.x, loc.y, { isTouch: wasTouch, minHitRadius: wasTouch ? 32 : 0 });
+      if (hit) openNodeReader(hit.id, 1, { detent: 'half' });
       else if (state.readerOpen) closeNodeReader();
       updateDebugHandle();
     }
   });
 
+  canvas.addEventListener('pointercancel', (e) => {
+    clearPointer(e.pointerId, true);
+    updateDebugHandle();
+  });
+
+  canvas.addEventListener('lostpointercapture', (e) => {
+    clearPointer(e.pointerId, true);
+    updateDebugHandle();
+  });
+
   canvas.addEventListener('pointerleave', () => {
+    if (state.viewMode === 'mobile') return;
     state.hoveredNodeId = null;
     canvas.classList.remove('is-hovering');
     hoverPlateEl.classList.remove('is-visible');
@@ -204,7 +353,8 @@
   }, { passive: false });
 
   canvas.addEventListener('dblclick', (e) => {
-    if (!pickFrontMostNode(e.clientX, e.clientY)) setActiveLayer('ALL');
+    const loc = toCanvasCoords(e.clientX, e.clientY);
+    if (!pickFrontMostNode(loc.x, loc.y)) setActiveLayer('ALL');
   });
 
   // UI controls
@@ -347,51 +497,93 @@
   });
 
   // Animation loop — MF-02: execute draw BEFORE scheduling next frame; halt & surface on error
-  let lastTs = 0;
+  // KM-7: decoupled scenario playback interval keeps Flows advancing when Orbit RAF pauses off-tab
   function stepSpring(cur, target, factor) {
     if (REDUCED_MOTION) return target;
     return cur + (target - cur) * factor;
   }
+
+  function hasMotionDelta() {
+    if (state.dragging || state.hoveredNodeId || state.autoOrbit || (state.mode !== 'LIVE' && state.playing)) {
+      return true;
+    }
+    return Math.abs(state.yaw - state.targetYaw) > 0.001
+      || Math.abs(state.pitch - state.targetPitch) > 0.001
+      || Math.abs(state.zoom - state.targetZoom) > 0.001
+      || Math.abs(state.panX - state.targetPanX) > 0.3
+      || Math.abs(state.panY - state.targetPanY) > 0.3
+      || Math.abs(state.spread - state.targetSpread) > 0.002
+      || Math.abs(state.focusZ - state.targetFocusZ) > 0.3
+      || Math.abs(state.stageShiftRatio - state.targetStageShiftRatio) > 0.001;
+  }
+
   function frame(ts) {
+    rafId = null;
     if (loopHalted) return;
+    if (!shouldRunRaf()) {
+      updateDebugHandle();
+      return;
+    }
     try {
-      if (!document.hidden) {
-        const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
-        lastTs = ts;
-        state.time += dt;
-        // Bounded gentle sway (±0.032 rad) keeps all 21 nodes collision-free at rest (MF-12)
-        if (state.autoOrbit && !state.dragging && !state.hoveredNodeId && !state.readerOpen) {
-          state.targetYaw = Math.sin(state.time * 0.22) * 0.032;
-        }
-        if (state.mode !== 'LIVE' && state.playing && !state.readerOpen) {
-          state.stepTimer += dt;
-          if (state.stepTimer >= 5.2) stepScenario(1);
-        }
-        const k = Math.min(1, dt * 8.5);
-        state.yaw = stepSpring(state.yaw, state.targetYaw, k);
-        state.pitch = stepSpring(state.pitch, state.targetPitch, k);
-        state.zoom = stepSpring(state.zoom, state.targetZoom, k);
-        state.panX = stepSpring(state.panX, state.targetPanX, k);
-        state.panY = stepSpring(state.panY, state.targetPanY, k);
-        state.spread = stepSpring(state.spread, state.targetSpread, k);
-        state.focusX = stepSpring(state.focusX, state.targetFocusX, k);
-        state.focusY = stepSpring(state.focusY, state.targetFocusY, k);
-        state.focusZ = stepSpring(state.focusZ, state.targetFocusZ, k);
-        state.stageShiftRatio = stepSpring(state.stageShiftRatio, state.targetStageShiftRatio, Math.min(1, dt * 6.5));
-        drawScene();
-        state.completedFrames += 1;
-        if (state.hoveredNodeId) updateHoverNameplate();
-        updateDebugHandle();
-      } else {
-        lastTs = ts;
+      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+      lastTs = ts;
+
+      // Throttle idle mobile Orbit rendering to ~15fps when settled to save battery
+      const mobileIdle = state.viewMode === 'mobile' && !hasMotionDelta() && state.completedFrames >= 3;
+      if (mobileIdle && ts - lastIdleDrawTs < 66) {
+        rafId = requestAnimationFrame(frame);
+        return;
       }
-      rafId = requestAnimationFrame(frame);
+      lastIdleDrawTs = ts;
+
+      state.time += dt;
+      // Bounded gentle sway (±0.032 rad) keeps all 21 nodes collision-free at rest (MF-12)
+      if (state.autoOrbit && !state.dragging && !state.hoveredNodeId && !state.readerOpen) {
+        state.targetYaw = Math.sin(state.time * 0.22) * 0.032;
+      }
+      const k = Math.min(1, dt * 8.5);
+      state.yaw = stepSpring(state.yaw, state.targetYaw, k);
+      state.pitch = stepSpring(state.pitch, state.targetPitch, k);
+      state.zoom = stepSpring(state.zoom, state.targetZoom, k);
+      state.panX = stepSpring(state.panX, state.targetPanX, k);
+      state.panY = stepSpring(state.panY, state.targetPanY, k);
+      state.spread = stepSpring(state.spread, state.targetSpread, k);
+      state.focusX = stepSpring(state.focusX, state.targetFocusX, k);
+      state.focusY = stepSpring(state.focusY, state.targetFocusY, k);
+      state.focusZ = stepSpring(state.focusZ, state.targetFocusZ, k);
+      state.stageShiftRatio = stepSpring(state.stageShiftRatio, state.targetStageShiftRatio, Math.min(1, dt * 6.5));
+      drawScene();
+      state.completedFrames += 1;
+      if (state.hoveredNodeId) updateHoverNameplate();
+      if (shouldRunRaf()) {
+        rafId = requestAnimationFrame(frame);
+      }
+      updateDebugHandle();
     } catch (err) {
       showRenderError(err);
       updateDebugHandle();
       throw err;
     }
   }
+
+  // Decoupled scenario playback timer (KM-7): advances S1-S7 even when Orbit RAF is paused
+  let lastScenarioTickMs = Date.now();
+  scenarioIntervalId = window.setInterval(() => {
+    const nowMs = Date.now();
+    const elapsed = Math.min(1.0, (nowMs - lastScenarioTickMs) / 1000);
+    lastScenarioTickMs = nowMs;
+    if (loopHalted || document.hidden) return;
+    if (state.mode !== 'LIVE' && state.playing && !state.readerOpen) {
+      state.stepTimer += elapsed;
+      if (state.stepTimer >= 5.2) {
+        stepScenario(1, { skipHistory: true });
+        if (state.viewMode === 'mobile' && KC.mobile && state.mobileTab === 'orbit') {
+          KC.mobile.renderOrbitChrome();
+        }
+        updateDebugHandle();
+      }
+    }
+  }, 200);
 
   window.KC_DASHBOARD_ADAPTER.onUpdate(() => {
     Object.keys(KC.views).forEach((k) => {
@@ -400,20 +592,29 @@
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && window.KC_DASHBOARD_ADAPTER.isLiveHost()) {
-      window.KC_DASHBOARD_ADAPTER.connect();
-    } else if (document.hidden) {
+    if (!document.hidden) {
+      lastScenarioTickMs = Date.now();
+      if (window.KC_DASHBOARD_ADAPTER.isLiveHost()) {
+        window.KC_DASHBOARD_ADAPTER.connect();
+      }
+      ensureRafRunning();
+    } else {
       window.KC_DASHBOARD_ADAPTER.disconnect();
+      stopRaf();
     }
+    updateDebugHandle();
   });
 
   // Boot
   updateHudClock();
   updateMasteryCounters();
   updateSimUi();
+  if (KC.mobile && typeof KC.mobile.init === 'function') {
+    KC.mobile.init();
+  }
   updateDebugHandle();
   if (window.KC_DASHBOARD_ADAPTER.isLiveHost()) {
     window.KC_DASHBOARD_ADAPTER.connect();
   }
-  rafId = requestAnimationFrame(frame);
+  ensureRafRunning();
 })(window);

@@ -2,12 +2,13 @@
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "kcpalantir-dashboard",
 	"workers_dev": false,
+	"preview_urls": false,
 	"routes": [
-    		{ 
-			"pattern": "kcpalantir.tech", 
-			"custom_domain": true 
+		{
+			"pattern": "kcpalantir.tech",
+			"custom_domain": true
 		}
-  	],	
+	],
 	"main": "src/index.js",
 	"compatibility_date": "2026-12-19",
 	"observability": {
@@ -35,6 +36,7 @@
 		"REQUIRE_CF_ACCESS_HEADER": "true",
 		"CF_ACCESS_TEAM_DOMAIN": "https://still-credit-9b35.cloudflareaccess.com",
 		"CF_ACCESS_OWNER_AUD": "669fd2d83e53bb1c9bb2397da075e846ccf97c335c2325cefd8552b35988225b",
+		"CF_ACCESS_MOBILE_AUTH_MODE": "shared",
 		"CF_ACCESS_INGEST_AUD": "1e92bbada201e2818fabef44a6a58a41f211ba0d6a951244b7184ef06df96e20",
 		"MAX_INGEST_BYTES": "262144",
 		"MAX_CLOCK_SKEW_SECONDS": "60"
