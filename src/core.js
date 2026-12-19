@@ -134,13 +134,73 @@
 
   const STORAGE_LEARNED = 'kc01_learned_terms_v2';
   const STORAGE_THEME = 'kc01_theme_v2';
+  const STORAGE_VIEW_MODE = 'kc_view_mode';
   const REDUCED_MOTION = typeof window.matchMedia === 'function'
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  function safeSessionGet(key) {
+    try {
+      return window.sessionStorage ? window.sessionStorage.getItem(key) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+  function safeSessionSet(key, val) {
+    try {
+      if (window.sessionStorage) window.sessionStorage.setItem(key, val);
+    } catch (_) {}
+  }
+  function safeSessionRemove(key) {
+    try {
+      if (window.sessionStorage) window.sessionStorage.removeItem(key);
+    } catch (_) {}
+  }
+
+  function resolveInitialViewMode() {
+    var params;
+    try {
+      params = new URLSearchParams(window.location.search || '');
+    } catch (_) {
+      params = null;
+    }
+    var qView = params ? params.get('view') : null;
+    if (qView === 'mobile' || qView === 'desktop') {
+      safeSessionSet(STORAGE_VIEW_MODE, qView);
+      return qView;
+    }
+    var pName = (window.location.pathname || '/');
+    var hName = (window.location.hostname || '').toLowerCase();
+    if (pName === '/m' || pName.indexOf('/m/') === 0 || hName === 'm.kcpalantir.tech') {
+      return 'mobile';
+    }
+    var saved = safeSessionGet(STORAGE_VIEW_MODE);
+    if (saved === 'mobile' || saved === 'desktop') {
+      return saved;
+    }
+    if (typeof window.matchMedia === 'function') {
+      try {
+        if (window.matchMedia('(max-width: 820px), (pointer: coarse)').matches) {
+          return 'mobile';
+        }
+      } catch (_) {}
+    }
+    return 'desktop';
+  }
+
+  const initialViewMode = resolveInitialViewMode();
+
   function defaultZoomForWidth(w) {
+    if (document.documentElement.dataset.view === 'mobile') {
+      return (w || window.innerWidth) <= 380 ? 0.80 : 0.86;
+    }
     return (w || window.innerWidth) <= 1366 ? 0.80 : 0.94;
   }
   KC.defaultZoomForWidth = defaultZoomForWidth;
+  KC.safeSessionGet = safeSessionGet;
+  KC.safeSessionSet = safeSessionSet;
+  KC.safeSessionRemove = safeSessionRemove;
+  KC.STORAGE_VIEW_MODE = STORAGE_VIEW_MODE;
+  KC.resolveInitialViewMode = resolveInitialViewMode;
 
   function loadLearnedSet() {
     try {
@@ -218,6 +278,15 @@
     atlasCategory: 'ALL',
     atlasQuery: '',
 
+    // View mode & mobile cockpit state
+    viewMode: initialViewMode, // 'desktop' | 'mobile'
+    mobileTab: 'orbit', // 'orbit' | 'decks' | 'ontology' | 'flows' | 'glossary'
+    sheetDetent: 'closed', // 'closed' | 'peek' | 'half' | 'full'
+    hitRadiusPx: initialViewMode === 'mobile' ? 32 : 30,
+    lastPointerType: 'mouse',
+    mobileGlossaryCat: 'ALL',
+    mobileGlossaryQuery: '',
+
     // Animation pulses, projected cache & runtime counters (Gate 7)
     time: 0,
     pulses: [],
@@ -242,6 +311,7 @@
     if (lbl) lbl.textContent = state.theme === 'dark' ? '제도판' : '관측실';
     try { localStorage.setItem(STORAGE_THEME, state.theme); } catch (_) {}
   }
+  document.documentElement.dataset.view = initialViewMode;
   applyTheme(state.theme);
 
   KC.REDUCED_MOTION = REDUCED_MOTION;

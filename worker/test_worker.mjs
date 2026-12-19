@@ -5,238 +5,320 @@ import worker from './src/index.js';
 
 const SECRET = 'test-256bit-secret-value-for-local-unit-test-only';
 const SNAP = fs.readFileSync(new URL('../content/snapshot.fallback.json', import.meta.url), 'utf8');
+const TEAM_DOMAIN = 'https://example-team.cloudflareaccess.com';
+const OWNER_AUD = 'owner-aud-123';
+const MOBILE_AUD = 'mobile-aud-789';
+const INGEST_AUD = 'ingest-aud-456';
 
-function makeEnv() {
+const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+const PUB_JWK = { ...publicKey.export({ format: 'jwk' }), kid: 'test-kid-1', alg: 'RS256', use: 'sig' };
+
+const b64u = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+function signJwt(payload, priv = privateKey, kid = 'test-kid-1') {
+  const head = b64u({ alg: 'RS256', typ: 'JWT', kid });
+  const body = b64u(payload);
+  const sig = crypto.sign('RSA-SHA256', Buffer.from(`${head}.${body}`), priv).toString('base64url');
+  return `${head}.${body}.${sig}`;
+}
+
+function makeEnv(overrides = {}) {
   const kv = new Map();
-  return {
+  const assetCalls = [];
+  const env = {
     INGEST_HMAC_SECRET: SECRET,
     REQUIRE_CF_ACCESS_HEADER: 'true',
+    CF_ACCESS_TEAM_DOMAIN: TEAM_DOMAIN,
+    CF_ACCESS_OWNER_AUD: OWNER_AUD,
+    CF_ACCESS_MOBILE_AUTH_MODE: 'shared',
+    CF_ACCESS_INGEST_AUD: INGEST_AUD,
     MAX_INGEST_BYTES: '262144',
     MAX_CLOCK_SKEW_SECONDS: '60',
+    __TEST_JWKS: [PUB_JWK],
     SNAPSHOT_KV: {
       get: async (k) => kv.get(k) ?? null,
       put: async (k, v) => { kv.set(k, v); }
     },
     ASSETS: {
-      fetch: async () => new Response('<html>ok</html>', { status: 200, headers: { 'Content-Type': 'text/html' } })
-    }
+      fetch: async (req) => {
+        const u = new URL(req.url);
+        assetCalls.push({ pathname: u.pathname, search: u.search, method: req.method });
+        if (u.pathname === '/manifest.webmanifest') {
+          return new Response(req.method === 'HEAD' ? null : '{"name":"kcpalantir.tech"}', {
+            status: 200,
+            headers: { 'Content-Type': 'application/octet-stream' }
+          });
+        }
+        if (u.pathname === '/') {
+          return new Response(req.method === 'HEAD' ? null : '<!doctype html><html>ok</html>', {
+            status: 200,
+            headers: { 'Content-Type': 'text/html; charset=utf-8' }
+          });
+        }
+        return new Response('not found', { status: 404 });
+      }
+    },
+    ...overrides
   };
+  return { env, kv, assetCalls };
 }
 
-function sign(ts, body) {
+function signHmac(ts, body) {
   return crypto.createHmac('sha256', SECRET).update(`${ts}.${body}`).digest('hex');
 }
 
 async function run() {
-  const env = makeEnv();
   const now = Math.floor(Date.now() / 1000);
-
-  // 1. Static asset returns strict security headers
-  const rHome = await worker.fetch(new Request('https://kcpalantir.tech/'), env);
-  assert.equal(rHome.status, 200);
-  assert.equal(rHome.headers.get('X-Robots-Tag'), 'noindex, nofollow, noarchive');
-  assert.equal(rHome.headers.get('Referrer-Policy'), 'no-referrer');
-  assert.match(rHome.headers.get('Content-Security-Policy') || '', /default-src 'self'/);
-
-  // 2. Empty KV -> 503 with no-store
-  const rEmpty = await worker.fetch(new Request('https://kcpalantir.tech/api/v1/snapshot'), env);
-  assert.equal(rEmpty.status, 503);
-  assert.equal(rEmpty.headers.get('Cache-Control'), 'private, no-store');
-
-  // 3. Ingest without Service Auth header -> 403
   const ts = String(now);
-  const rNoAuth = await worker.fetch(
-    new Request('https://kcpalantir.tech/_internal/ingest', {
-      method: 'POST',
-      headers: { 'X-Dashboard-Timestamp': ts, 'X-Dashboard-HMAC-SHA256': sign(ts, SNAP) },
-      body: SNAP
-    }),
-    env
-  );
-  assert.equal(rNoAuth.status, 403);
+  const ownerJwt = signJwt({ iss: TEAM_DOMAIN, aud: [OWNER_AUD], exp: now + 300, nbf: now - 5, sub: 'owner' });
+  const mobileJwt = signJwt({ iss: TEAM_DOMAIN, aud: [MOBILE_AUD], exp: now + 300, nbf: now - 5, sub: 'owner-mobile' });
+  const ingestJwt = signJwt({ iss: TEAM_DOMAIN, aud: [INGEST_AUD], exp: now + 300, nbf: now - 5, sub: 'ingest-svc' });
+  const expiredOwnerJwt = signJwt({ iss: TEAM_DOMAIN, aud: [OWNER_AUD], exp: now - 120, nbf: now - 300, sub: 'owner' });
+  const expiredIngestJwt = signJwt({ iss: TEAM_DOMAIN, aud: [INGEST_AUD], exp: now - 120, nbf: now - 300 });
+  let passed = 0;
+  const check = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; return name; });
 
-  // 4. Stale timestamp (>60s) -> 401
-  const oldTs = String(now - 120);
-  const rStale = await worker.fetch(
-    new Request('https://kcpalantir.tech/_internal/ingest', {
-      method: 'POST',
-      headers: {
-        'CF-Access-Client-Id': 'svc-id',
-        'X-Dashboard-Timestamp': oldTs,
-        'X-Dashboard-HMAC-SHA256': sign(oldTs, SNAP)
-      },
-      body: SNAP
-    }),
-    env
-  );
-  assert.equal(rStale.status, 401);
+  const { env, assetCalls } = makeEnv();
 
-  // 5. Bad HMAC -> 401
-  const rBadSig = await worker.fetch(
-    new Request('https://kcpalantir.tech/_internal/ingest', {
+  // 1. KM-1: Fail-closed when Access config is missing (no header_only fallback)
+  await check('km1-missing-config', async () => {
+    const noTeam = makeEnv({ CF_ACCESS_TEAM_DOMAIN: '' }).env;
+    const noAud = makeEnv({ CF_ACCESS_OWNER_AUD: '' }).env;
+    for (const p of ['/', '/m', '/m/', '/manifest.webmanifest', '/api/v1/snapshot']) {
+      assert.equal((await worker.fetch(new Request(`https://kcpalantir.tech${p}`, { headers: { 'Cf-Access-Jwt-Assertion': ownerJwt } }), noTeam)).status, 403);
+      assert.equal((await worker.fetch(new Request(`https://kcpalantir.tech${p}`, { headers: { 'Cf-Access-Jwt-Assertion': ownerJwt } }), noAud)).status, 403);
+    }
+    const noIngestAud = makeEnv({ CF_ACCESS_INGEST_AUD: '' }).env;
+    assert.equal((await worker.fetch(new Request('https://kcpalantir.tech/_internal/ingest', {
       method: 'POST',
-      headers: {
-        'CF-Access-Client-Id': 'svc-id',
-        'X-Dashboard-Timestamp': ts,
-        'X-Dashboard-HMAC-SHA256': '00'.repeat(32)
-      },
+      headers: { 'CF-Access-Client-Id': 'svc-id', 'X-Dashboard-Timestamp': ts, 'X-Dashboard-HMAC-SHA256': signHmac(ts, SNAP) },
       body: SNAP
-    }),
-    env
-  );
-  assert.equal(rBadSig.status, 401);
+    }), noIngestAud)).status, 403);
+  });
 
-  // 6. PII / KRW / secret / Academy pattern -> 422 fail closed
-  const badPayload = SNAP.replace('kcpalantir.tech', 'KRW-100000');
-  const rBadPayload = await worker.fetch(
-    new Request('https://kcpalantir.tech/_internal/ingest', {
+  // 2. KM-1: Missing, wrong-AUD, and expired JWT all rejected 403 on all protected routes
+  await check('km1-jwt-rejections', async () => {
+    for (const p of ['/', '/m', '/m/', '/manifest.webmanifest', '/api/v1/snapshot']) {
+      assert.equal((await worker.fetch(new Request(`https://kcpalantir.tech${p}`), env)).status, 403);
+      assert.equal((await worker.fetch(new Request(`https://kcpalantir.tech${p}`, { headers: { 'Cf-Access-Jwt-Assertion': ingestJwt } }), env)).status, 403);
+      assert.equal((await worker.fetch(new Request(`https://kcpalantir.tech${p}`, { headers: { 'Cf-Access-Jwt-Assertion': expiredOwnerJwt } }), env)).status, 403);
+    }
+  });
+
+  // 3. Static asset returns strict security headers including X-Frame-Options: DENY (KM-11)
+  await check('security-headers', async () => {
+    const rHome = await worker.fetch(new Request('https://kcpalantir.tech/', { headers: { 'Cf-Access-Jwt-Assertion': ownerJwt } }), env);
+    assert.equal(rHome.status, 200);
+    assert.equal(rHome.headers.get('X-Frame-Options'), 'DENY');
+    assert.equal(rHome.headers.get('X-Robots-Tag'), 'noindex, nofollow, noarchive');
+    assert.equal(rHome.headers.get('Referrer-Policy'), 'no-referrer');
+    assert.equal(rHome.headers.get('X-Content-Type-Options'), 'nosniff');
+    assert.match(rHome.headers.get('Content-Security-Policy') || '', /default-src 'self'/);
+  });
+
+  // 4. KM-3: /m and /m/ internally rewrite to canonical root `/` without redirect, preserving query & GET/HEAD
+  await check('km3-mobile-rewrite', async () => {
+    assetCalls.length = 0;
+    const rM = await worker.fetch(new Request('https://kcpalantir.tech/m?tab=decks&node=pg17-corpus-work', {
+      headers: { 'Cf-Access-Jwt-Assertion': ownerJwt }
+    }), env);
+    assert.equal(rM.status, 200);
+    assert.equal(rM.headers.get('Location'), null);
+    assert.match(rM.headers.get('Content-Type') || '', /text\/html/);
+    assert.equal(rM.headers.get('X-Frame-Options'), 'DENY');
+    assert.deepEqual(assetCalls[0], { pathname: '/', search: '?tab=decks&node=pg17-corpus-work', method: 'GET' });
+
+    const rMSlash = await worker.fetch(new Request('https://kcpalantir.tech/m/?mode=S7', {
+      method: 'HEAD',
+      headers: { 'Cf-Access-Jwt-Assertion': ownerJwt }
+    }), env);
+    assert.equal(rMSlash.status, 200);
+    assert.equal(rMSlash.headers.get('Location'), null);
+    assert.deepEqual(assetCalls[1], { pathname: '/', search: '?mode=S7', method: 'HEAD' });
+    assert.equal((await rMSlash.text()), '');
+  });
+
+  // 5. Manifest route behind Access JWT + correct MIME
+  await check('manifest-route', async () => {
+    const rMan = await worker.fetch(new Request('https://kcpalantir.tech/manifest.webmanifest', {
+      headers: { 'Cf-Access-Jwt-Assertion': ownerJwt }
+    }), env);
+    assert.equal(rMan.status, 200);
+    assert.equal(rMan.headers.get('Content-Type'), 'application/manifest+json; charset=utf-8');
+    assert.equal(rMan.headers.get('Cache-Control'), 'private, max-age=300');
+    assert.equal(rMan.headers.get('X-Frame-Options'), 'DENY');
+  });
+
+  // 6. KM-2: Host-scoped AUD (shared, dedicated, missing dedicated AUD, invalid mode, unknown host, ingest host lock)
+  await check('km2-host-aud', async () => {
+    // Shared mode allows ownerJwt on m.kcpalantir.tech
+    const sharedEnv = makeEnv({ CF_ACCESS_MOBILE_AUTH_MODE: 'shared' }).env;
+    assert.equal((await worker.fetch(new Request('https://m.kcpalantir.tech/', { headers: { 'Cf-Access-Jwt-Assertion': ownerJwt } }), sharedEnv)).status, 200);
+    assert.equal((await worker.fetch(new Request('https://m.kcpalantir.tech/', { headers: { 'Cf-Access-Jwt-Assertion': mobileJwt } }), sharedEnv)).status, 403);
+
+    // Dedicated mode strictly binds to CF_ACCESS_MOBILE_OWNER_AUD
+    const dedEnv = makeEnv({ CF_ACCESS_MOBILE_AUTH_MODE: 'dedicated', CF_ACCESS_MOBILE_OWNER_AUD: MOBILE_AUD }).env;
+    assert.equal((await worker.fetch(new Request('https://m.kcpalantir.tech/', { headers: { 'Cf-Access-Jwt-Assertion': mobileJwt } }), dedEnv)).status, 200);
+    assert.equal((await worker.fetch(new Request('https://m.kcpalantir.tech/', { headers: { 'Cf-Access-Jwt-Assertion': ownerJwt } }), dedEnv)).status, 403);
+
+    // Dedicated mode with empty mobile AUD fails closed 403 (never falls back to shared)
+    const badDedEnv = makeEnv({ CF_ACCESS_MOBILE_AUTH_MODE: 'dedicated', CF_ACCESS_MOBILE_OWNER_AUD: '' }).env;
+    assert.equal((await worker.fetch(new Request('https://m.kcpalantir.tech/', { headers: { 'Cf-Access-Jwt-Assertion': ownerJwt } }), badDedEnv)).status, 403);
+
+    // Invalid mode fails closed 403
+    const badModeEnv = makeEnv({ CF_ACCESS_MOBILE_AUTH_MODE: 'bypass' }).env;
+    assert.equal((await worker.fetch(new Request('https://m.kcpalantir.tech/', { headers: { 'Cf-Access-Jwt-Assertion': ownerJwt } }), badModeEnv)).status, 403);
+
+    // Unknown host rejected 403
+    assert.equal((await worker.fetch(new Request('https://evil.example.com/', { headers: { 'Cf-Access-Jwt-Assertion': ownerJwt } }), env)).status, 403);
+
+    // /_internal/ingest rejected on m.kcpalantir.tech
+    const rMobIngest = await worker.fetch(new Request('https://m.kcpalantir.tech/_internal/ingest', {
       method: 'POST',
-      headers: {
-        'CF-Access-Client-Id': 'svc-id',
-        'X-Dashboard-Timestamp': ts,
-        'X-Dashboard-HMAC-SHA256': sign(ts, badPayload)
-      },
+      headers: { 'Cf-Access-Jwt-Assertion': ingestJwt, 'X-Dashboard-Timestamp': ts, 'X-Dashboard-HMAC-SHA256': signHmac(ts, SNAP) },
+      body: SNAP
+    }), env);
+    assert.equal(rMobIngest.status, 403);
+    assert.equal((await rMobIngest.json()).error, 'ingest_host_not_allowed');
+  });
+
+  // 7. Empty KV -> 503 with no-store
+  await check('empty-kv-503', async () => {
+    const rEmpty = await worker.fetch(new Request('https://kcpalantir.tech/api/v1/snapshot', {
+      headers: { 'Cf-Access-Jwt-Assertion': ownerJwt }
+    }), env);
+    assert.equal(rEmpty.status, 503);
+    assert.equal(rEmpty.headers.get('Cache-Control'), 'private, no-store');
+  });
+
+  // 8. Ingest auth/timestamp/HMAC/payload/size guards
+  await check('ingest-guards', async () => {
+    // Missing JWT
+    assert.equal((await worker.fetch(new Request('https://kcpalantir.tech/_internal/ingest', {
+      method: 'POST',
+      headers: { 'X-Dashboard-Timestamp': ts, 'X-Dashboard-HMAC-SHA256': signHmac(ts, SNAP) },
+      body: SNAP
+    }), env)).status, 403);
+
+    // Expired JWT
+    assert.equal((await worker.fetch(new Request('https://kcpalantir.tech/_internal/ingest', {
+      method: 'POST',
+      headers: { 'Cf-Access-Jwt-Assertion': expiredIngestJwt, 'X-Dashboard-Timestamp': ts, 'X-Dashboard-HMAC-SHA256': signHmac(ts, SNAP) },
+      body: SNAP
+    }), env)).status, 403);
+
+    // Stale timestamp (>60s)
+    const oldTs = String(now - 120);
+    assert.equal((await worker.fetch(new Request('https://kcpalantir.tech/_internal/ingest', {
+      method: 'POST',
+      headers: { 'Cf-Access-Jwt-Assertion': ingestJwt, 'X-Dashboard-Timestamp': oldTs, 'X-Dashboard-HMAC-SHA256': signHmac(oldTs, SNAP) },
+      body: SNAP
+    }), env)).status, 401);
+
+    // Bad HMAC
+    assert.equal((await worker.fetch(new Request('https://kcpalantir.tech/_internal/ingest', {
+      method: 'POST',
+      headers: { 'Cf-Access-Jwt-Assertion': ingestJwt, 'X-Dashboard-Timestamp': ts, 'X-Dashboard-HMAC-SHA256': '00'.repeat(32) },
+      body: SNAP
+    }), env)).status, 401);
+
+    // Forbidden pattern -> 422
+    const badPayload = SNAP.replace('kcpalantir.tech', 'KRW-100000');
+    assert.equal((await worker.fetch(new Request('https://kcpalantir.tech/_internal/ingest', {
+      method: 'POST',
+      headers: { 'Cf-Access-Jwt-Assertion': ingestJwt, 'X-Dashboard-Timestamp': ts, 'X-Dashboard-HMAC-SHA256': signHmac(ts, badPayload) },
       body: badPayload
-    }),
-    env
-  );
-  assert.equal(rBadPayload.status, 422);
+    }), env)).status, 422);
 
-  // 7. Oversized body (>256 KiB) -> 413
-  const big = 'x'.repeat(262145);
-  const rBig = await worker.fetch(
-    new Request('https://kcpalantir.tech/_internal/ingest', {
+    // Oversized body (>256 KiB) -> 413
+    const big = 'x'.repeat(262145);
+    assert.equal((await worker.fetch(new Request('https://kcpalantir.tech/_internal/ingest', {
       method: 'POST',
-      headers: {
-        'CF-Access-Client-Id': 'svc-id',
-        'X-Dashboard-Timestamp': ts,
-        'X-Dashboard-HMAC-SHA256': sign(ts, big)
-      },
+      headers: { 'Cf-Access-Jwt-Assertion': ingestJwt, 'X-Dashboard-Timestamp': ts, 'X-Dashboard-HMAC-SHA256': signHmac(ts, big) },
       body: big
-    }),
-    env
-  );
-  assert.equal(rBig.status, 413);
+    }), env)).status, 413);
+  });
 
-  // 8. Valid ingest -> 200, then GET /api/v1/snapshot -> 200
-  const rOk = await worker.fetch(
-    new Request('https://kcpalantir.tech/_internal/ingest', {
+  // 9. Valid ingest -> 200, then GET /api/v1/snapshot -> 200; POST -> 405
+  await check('ingest-and-snapshot-ok', async () => {
+    const rOk = await worker.fetch(new Request('https://kcpalantir.tech/_internal/ingest', {
       method: 'POST',
-      headers: {
-        'CF-Access-Client-Id': 'svc-id',
-        'X-Dashboard-Timestamp': ts,
-        'X-Dashboard-HMAC-SHA256': sign(ts, SNAP)
-      },
+      headers: { 'Cf-Access-Jwt-Assertion': ingestJwt, 'X-Dashboard-Timestamp': ts, 'X-Dashboard-HMAC-SHA256': signHmac(ts, SNAP) },
       body: SNAP
-    }),
-    env
-  );
-  assert.equal(rOk.status, 200);
+    }), env);
+    assert.equal(rOk.status, 200);
 
-  const rSnap = await worker.fetch(new Request('https://kcpalantir.tech/api/v1/snapshot'), env);
-  assert.equal(rSnap.status, 200);
-  assert.equal(rSnap.headers.get('Cache-Control'), 'private, no-store');
-  const got = await rSnap.json();
-  assert.equal(got.schema_version_format, 'lifecycle-arch-snapshot/v1');
+    const rSnap = await worker.fetch(new Request('https://kcpalantir.tech/api/v1/snapshot', {
+      headers: { 'Cf-Access-Jwt-Assertion': ownerJwt }
+    }), env);
+    assert.equal(rSnap.status, 200);
+    assert.equal(rSnap.headers.get('Cache-Control'), 'private, no-store');
+    assert.equal((await rSnap.json()).schema_version_format, 'lifecycle-arch-snapshot/v1');
 
-  // 9. Browser writeback forbidden on /api/v1/snapshot -> 405
-  const rPost = await worker.fetch(
-    new Request('https://kcpalantir.tech/api/v1/snapshot', { method: 'POST', body: '{}' }),
-    env
-  );
-  assert.equal(rPost.status, 405);
+    const rPost = await worker.fetch(new Request('https://kcpalantir.tech/api/v1/snapshot', {
+      method: 'POST',
+      headers: { 'Cf-Access-Jwt-Assertion': ownerJwt },
+      body: '{}'
+    }), env);
+    assert.equal(rPost.status, 405);
+  });
 
-  // 10. Cryptographic RS256 Cloudflare Access JWT verification (defense-in-depth)
-  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const pubJwk = { ...publicKey.export({ format: 'jwk' }), kid: 'test-kid-1', alg: 'RS256', use: 'sig' };
-  const team = 'https://example-team.cloudflareaccess.com';
-  const ownerAud = 'owner-aud-123';
-  const ingestAud = 'ingest-aud-456';
-  const b64u = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
-  const signJwt = (payload, priv = privateKey, kid = 'test-kid-1') => {
-    const head = b64u({ alg: 'RS256', typ: 'JWT', kid });
-    const body = b64u(payload);
-    const sig = crypto.sign('RSA-SHA256', Buffer.from(`${head}.${body}`), priv).toString('base64url');
-    return `${head}.${body}.${sig}`;
-  };
-  const jwksEnv = {
-    ...env,
-    CF_ACCESS_TEAM_DOMAIN: team,
-    CF_ACCESS_OWNER_AUD: ownerAud,
-    CF_ACCESS_INGEST_AUD: ingestAud,
-    __TEST_JWKS: [pubJwk]
-  };
+  // 10. KM-4: Narrow KV 429 vs 503 classification & sanitized logs/responses
+  await check('km4-kv-errors', async () => {
+    const logs = [];
+    const origLog = console.log;
+    console.log = (msg) => logs.push(String(msg));
+    try {
+      // Explicit 429 / KV rate limit -> 429 kv_write_quota_exceeded
+      const env429 = makeEnv({
+        SNAPSHOT_KV: {
+          get: async () => null,
+          put: async () => {
+            const err = new Error('KV PUT failed: 429 Too Many Requests secret-token-value');
+            err.status = 429;
+            throw err;
+          }
+        }
+      }).env;
+      const r429 = await worker.fetch(new Request('https://kcpalantir.tech/_internal/ingest', {
+        method: 'POST',
+        headers: { 'Cf-Access-Jwt-Assertion': ingestJwt, 'X-Dashboard-Timestamp': ts, 'X-Dashboard-HMAC-SHA256': signHmac(ts, SNAP) },
+        body: SNAP
+      }), env429);
+      assert.equal(r429.status, 429);
+      assert.equal(r429.headers.get('Retry-After'), '3600');
+      const body429 = await r429.text();
+      assert.equal(JSON.parse(body429).error, 'kv_write_quota_exceeded');
+      assert.equal(body429.includes('secret-token-value'), false);
 
-  // Missing JWT -> 403 on /, /api/v1/snapshot, and /_internal/ingest
-  assert.equal((await worker.fetch(new Request('https://kcpalantir.tech/'), jwksEnv)).status, 403);
-  assert.equal((await worker.fetch(new Request('https://kcpalantir.tech/api/v1/snapshot'), jwksEnv)).status, 403);
+      // Generic storage error containing word "limit" (NOT a KV 429) -> 503 kv_write_failed
+      const env503 = makeEnv({
+        SNAPSHOT_KV: {
+          get: async () => null,
+          put: async () => {
+            throw new Error('storage backend limit error leaking secret-payload-xyz');
+          }
+        }
+      }).env;
+      const r503 = await worker.fetch(new Request('https://kcpalantir.tech/_internal/ingest', {
+        method: 'POST',
+        headers: { 'Cf-Access-Jwt-Assertion': ingestJwt, 'X-Dashboard-Timestamp': ts, 'X-Dashboard-HMAC-SHA256': signHmac(ts, SNAP) },
+        body: SNAP
+      }), env503);
+      assert.equal(r503.status, 503);
+      const body503 = await r503.text();
+      assert.equal(JSON.parse(body503).error, 'kv_write_failed');
+      assert.equal(body503.includes('secret-payload-xyz'), false);
 
-  // Wrong AUD (service token JWT trying to read owner snapshot!) -> 403
-  const ingestJwt = signJwt({ iss: team, aud: [ingestAud], exp: now + 300, nbf: now - 5, sub: '' });
-  assert.equal(
-    (
-      await worker.fetch(
-        new Request('https://kcpalantir.tech/api/v1/snapshot', {
-          headers: { 'Cf-Access-Jwt-Assertion': ingestJwt }
-        }),
-        jwksEnv
-      )
-    ).status,
-    403
-  );
+      const joinedLogs = logs.join('\n');
+      assert.equal(joinedLogs.includes('secret-token-value'), false);
+      assert.equal(joinedLogs.includes('secret-payload-xyz'), false);
+      assert.equal(joinedLogs.includes(SECRET), false);
+    } finally {
+      console.log = origLog;
+    }
+  });
 
-  // Valid owner JWT -> 200 on / and /api/v1/snapshot
-  const ownerJwt = signJwt({ iss: team, aud: [ownerAud], exp: now + 300, nbf: now - 5, sub: 'owner' });
-  assert.equal(
-    (
-      await worker.fetch(
-        new Request('https://kcpalantir.tech/api/v1/snapshot', {
-          headers: { 'Cf-Access-Jwt-Assertion': ownerJwt }
-        }),
-        jwksEnv
-      )
-    ).status,
-    200
-  );
-
-  // Valid ingest JWT + valid HMAC -> 200 on /_internal/ingest; expired JWT -> 403
-  assert.equal(
-    (
-      await worker.fetch(
-        new Request('https://kcpalantir.tech/_internal/ingest', {
-          method: 'POST',
-          headers: {
-            'Cf-Access-Jwt-Assertion': ingestJwt,
-            'X-Dashboard-Timestamp': ts,
-            'X-Dashboard-HMAC-SHA256': sign(ts, SNAP)
-          },
-          body: SNAP
-        }),
-        jwksEnv
-      )
-    ).status,
-    200
-  );
-  const expiredJwt = signJwt({ iss: team, aud: [ingestAud], exp: now - 120, nbf: now - 300 });
-  assert.equal(
-    (
-      await worker.fetch(
-        new Request('https://kcpalantir.tech/_internal/ingest', {
-          method: 'POST',
-          headers: {
-            'Cf-Access-Jwt-Assertion': expiredJwt,
-            'X-Dashboard-Timestamp': ts,
-            'X-Dashboard-HMAC-SHA256': sign(ts, SNAP)
-          },
-          body: SNAP
-        }),
-        jwksEnv
-      )
-    ).status,
-    403
-  );
-
-  console.log('WORKER_UNIT_TESTS_OK: 10/10 passed');
+  console.log(`WORKER_UNIT_TESTS_OK: ${passed}/${passed} passed`);
 }
 
 run().catch((err) => {

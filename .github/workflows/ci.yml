@@ -2,7 +2,6 @@ name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 jobs:
@@ -18,7 +17,7 @@ jobs:
           node-version: "22"
       - name: Install pinned ESLint (Gate 5b)
         run: npm install --no-save eslint@10.10.0
-      - name: Build dashboard & run Gates 1-7A (Headless Chromium)
+      - name: Build dashboard & run Gates 1-7A/7B (Headless Chromium Desktop + Mobile)
         run: |
           set -o pipefail
           python3 scripts/build-dashboard.py --verify-gate7 --require-browser --screenshot-dir artifacts/gate7
@@ -29,6 +28,16 @@ jobs:
           done
       - name: Run Cloudflare Worker unit tests
         run: node worker/test_worker.mjs
+      - name: Verify Gate 7A + 7B screenshots were generated
+        run: |
+          for img in \
+            artifacts/gate7/kc-desktop-1280x720-verified.png \
+            artifacts/gate7/kc-mobile-390x844-orbit.png \
+            artifacts/gate7/kc-mobile-390x844-decks.png \
+            artifacts/gate7/kc-mobile-390x844-ontology.png \
+            artifacts/gate7/kc-mobile-390x844-reader.png; do
+            test -s "$img" || { echo "Missing screenshot: $img"; exit 1; }
+          done
       - name: Upload Gate 7 diagnostic screenshots
         if: always()
         uses: actions/upload-artifact@v4

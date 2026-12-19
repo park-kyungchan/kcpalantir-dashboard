@@ -2,9 +2,13 @@
 <html lang="ko" data-theme="dark">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b111a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="robots" content="noindex, nofollow">
 <title>kcpalantir.tech · LifeCycle 4-Deck Ontology Architecture Observatory</title>
+{{MANIFEST_BLOCK}}
 {{STYLE_BLOCK}}
 </head>
 <body>
@@ -64,6 +68,9 @@
     <button class="util-btn" id="btn-theme" type="button" title="관측실(Dark) / 제도판(Light) 전환">
       <span id="theme-label">제도판</span>
     </button>
+    <button class="util-btn" id="btn-switch-mobile" type="button" aria-pressed="false" title="모바일 5탭 화면으로 전환">
+      <span>모바일</span>
+    </button>
   </nav>
 </header>
 
@@ -85,8 +92,12 @@
   <div class="hp-hint"><span>클릭하여 단계별 원리 · 용어 학습 열기</span><span>→</span></div>
 </aside>
 
-<!-- Floating Editorial Reading Stage -->
+<!-- Floating Editorial Reading Stage (Desktop side panel / Mobile 3-detent Bottom-Sheet) -->
 <aside class="reading-stage" id="reading-stage" aria-label="선택된 노드 상세 학습 패널" aria-hidden="true">
+  <div class="rs-sheet-handle" id="rs-sheet-handle" role="group" aria-label="상세 시트 높이 조절">
+    <span class="rs-grab-pill" aria-hidden="true"></span>
+    <button type="button" class="rs-detent-btn" id="btn-sheet-detent" aria-label="시트 높이 전환">전체</button>
+  </div>
   <div class="rs-head">
     <div class="rs-topbar">
       <div class="rs-badges" id="rs-badges"></div>
@@ -206,6 +217,83 @@
       </div>
     </div>
   </div>
+</div>
+
+<!-- Mobile-First 5-Tab Cockpit Shell (hidden on data-view="desktop") -->
+<div id="mobile-shell" class="mobile-shell" aria-hidden="true">
+  <header id="mobile-topbar" class="m-topbar">
+    <span class="m-live-badge is-offline" id="m-live-badge" role="status" aria-live="polite">
+      <span class="m-live-dot" aria-hidden="true"></span>
+      <span id="m-live-label">OFFLINE</span>
+    </span>
+    <button type="button" class="m-telemetry-pill" id="m-telemetry-pill" aria-label="Ontology 요약 탭으로 이동">work@54 · PC 22t</button>
+    <div class="m-topbar-actions">
+      <button type="button" class="m-icon-btn" id="m-btn-search" aria-label="용어 검색 열기">
+        <span aria-hidden="true">⌕</span>
+      </button>
+      <button type="button" class="m-icon-btn m-pc-btn" id="m-btn-desktop" aria-label="데스크톱 3D 화면으로 전환">PC</button>
+    </div>
+  </header>
+
+  <main id="mobile-main" class="m-main">
+    <section id="mpanel-orbit" class="m-panel m-panel-orbit is-active" aria-label="3D Orbit 공간">
+      <div class="m-orbit-layer-rail" id="m-orbit-layer-rail" role="group" aria-label="계층 필터"></div>
+      <div id="mobile-orbit-stage" class="m-orbit-stage" aria-hidden="true"></div>
+      <div id="m-orbit-peek" class="m-orbit-peek is-empty" role="region" aria-label="선택된 노드 요약"></div>
+    </section>
+
+    <section id="mpanel-decks" class="m-panel m-panel-scroll" aria-label="4계층 노드 목록" aria-hidden="true">
+      <nav class="m-decks-jumpbar" id="m-decks-jumpbar" aria-label="계층 바로가기"></nav>
+      <div class="m-scroll-pad" id="m-decks-content"></div>
+    </section>
+
+    <section id="mpanel-ontology" class="m-panel m-panel-scroll" aria-label="Ontology 스키마 및 KPI" aria-hidden="true">
+      <div class="m-scroll-pad" id="m-ontology-content"></div>
+    </section>
+
+    <section id="mpanel-flows" class="m-panel m-panel-scroll" aria-label="시나리오 및 장애 시뮬레이션" aria-hidden="true">
+      <div class="m-scroll-pad" id="m-flows-content"></div>
+    </section>
+
+    <section id="mpanel-glossary" class="m-panel m-panel-scroll" aria-label="핵심 용어 52개" aria-hidden="true">
+      <div class="m-glossary-sticky">
+        <div class="m-search-row">
+          <input type="search" id="mobile-glossary-search" class="m-search-input" placeholder="영문 용어, 한국어 설명, 명령어 검색..." aria-label="모바일 용어 검색">
+          <span class="m-glossary-count" id="m-glossary-count">이해함 0/52</span>
+        </div>
+        <div class="m-cat-rail" id="m-glossary-cats" role="group" aria-label="용어 분류"></div>
+      </div>
+      <div class="m-scroll-pad m-glossary-list" id="m-glossary-list"></div>
+    </section>
+  </main>
+
+  <nav id="mobile-tabbar" class="m-tabbar" role="tablist" aria-label="모바일 주요 탭">
+    <button type="button" class="m-tab is-active" data-mtab="orbit" role="tab" aria-selected="true">
+      <span class="m-tab-ico" aria-hidden="true">◎</span>
+      <span class="m-tab-label">Orbit</span>
+      <span class="m-tab-sub">3D 공간</span>
+    </button>
+    <button type="button" class="m-tab" data-mtab="decks" role="tab" aria-selected="false">
+      <span class="m-tab-ico" aria-hidden="true">▤</span>
+      <span class="m-tab-label">Decks</span>
+      <span class="m-tab-sub">4계층</span>
+    </button>
+    <button type="button" class="m-tab" data-mtab="ontology" role="tab" aria-selected="false">
+      <span class="m-tab-ico" aria-hidden="true">◈</span>
+      <span class="m-tab-label">Ontology</span>
+      <span class="m-tab-sub">스키마</span>
+    </button>
+    <button type="button" class="m-tab" data-mtab="flows" role="tab" aria-selected="false">
+      <span class="m-tab-ico" aria-hidden="true">⤳</span>
+      <span class="m-tab-label">Flows</span>
+      <span class="m-tab-sub">흐름·장애</span>
+    </button>
+    <button type="button" class="m-tab" data-mtab="glossary" role="tab" aria-selected="false">
+      <span class="m-tab-ico" aria-hidden="true">☰</span>
+      <span class="m-tab-label">Glossary</span>
+      <span class="m-tab-sub">용어 52</span>
+    </button>
+  </nav>
 </div>
 
 <!-- Subtle Micro-Footer -->

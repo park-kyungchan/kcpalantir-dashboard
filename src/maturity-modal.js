@@ -104,5 +104,48 @@
       '</div>';
   }
 
-  KC.maturity = { renderMaturityModal: renderMaturityModal };
+  function getMaturityCards(snapInput) {
+    var snap = snapInput || KC.snap || {};
+    var ck = snap.counter_kpis || {};
+    var owing = ck.units_owing_use || {};
+    var res = ck.finding_resurrection_14d || {};
+    var adhoc = ck.adhoc_timeout_fixed_cap || {};
+    var drill = ck.eval_drill_objective_pass || {};
+    return [
+      {
+        key: 'owing_use',
+        label: '정규 owing_use (sql_units_owing_use)',
+        value: fmtNum(owing.canonical_count),
+        sub: '대응 지표: 14d 사후 record_use ' + fmtNum(owing.recorded_use_post_merge_14d || 0) + '건',
+        provenance: owing.canonical_count != null ? 'PG' : '미측정',
+        highlight: true
+      },
+      {
+        key: 'resurrection_14d',
+        label: '14d Finding 재발률',
+        value: fmtPct(res.rate_pct),
+        sub: '재발 ' + fmtNum(res.resurrected_count || 0) + ' / 종료 ' + fmtNum(res.closed_count || 0) + '건',
+        provenance: typeof res.rate_pct === 'number' && isFinite(res.rate_pct) ? 'PG' : '미측정',
+        highlight: false
+      },
+      {
+        key: 'adhoc_timeout',
+        label: '고정 상한 Adhoc 실패율 (' + fmtNum(adhoc.cap_seconds || 300) + 's)',
+        value: fmtPct(adhoc.rate_pct),
+        sub: '시간초과·부분복구 ' + fmtNum(adhoc.failed_or_salvaged_count || 0) + ' / 전체 ' + fmtNum(adhoc.total_runs || 0) + '회',
+        provenance: typeof adhoc.rate_pct === 'number' && isFinite(adhoc.rate_pct) ? 'PG' : '미측정',
+        highlight: false
+      },
+      {
+        key: 'eval_drill',
+        label: 'evals/drill 객관 통과율 (<=' + fmtNum(drill.max_store_calls || 2) + ' 호출)',
+        value: fmtPct(drill.pass_rate_pct),
+        sub: '통과 ' + fmtNum(drill.passed_count || 0) + ' / 전체 ' + fmtNum(drill.total_cases || 0) + '건',
+        provenance: typeof drill.pass_rate_pct === 'number' && isFinite(drill.pass_rate_pct) ? 'PG' : '미측정',
+        highlight: false
+      }
+    ];
+  }
+
+  KC.maturity = { renderMaturityModal: renderMaturityModal, fmtPct: fmtPct, getMaturityCards: getMaturityCards };
 })(window);

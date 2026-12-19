@@ -85,6 +85,9 @@ function startStaticServer(getSnapshotResponse, getAppJs) {
     '.js': 'application/javascript; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
     '.json': 'application/json; charset=utf-8',
+    '.webmanifest': 'application/manifest+json; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
   };
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
@@ -94,20 +97,21 @@ function startStaticServer(getSnapshotResponse, getAppJs) {
         if (r.delayMs) {
           setTimeout(() => {
             res.writeHead(r.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-            res.end(r.body);
+            res.end(req.method === 'HEAD' ? undefined : r.body);
           }, r.delayMs);
           return;
         }
         res.writeHead(r.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-        res.end(r.body);
+        res.end(req.method === 'HEAD' ? undefined : r.body);
         return;
       }
       if (urlPath === '/app.js' && getAppJs) {
         res.writeHead(200, { 'content-type': mime['.js'], 'cache-control': 'no-store' });
-        res.end(getAppJs());
+        res.end(req.method === 'HEAD' ? undefined : getAppJs());
         return;
       }
-      const target = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+      const isRootOrMobile = urlPath === '/' || urlPath === '/m' || urlPath === '/m/';
+      const target = isRootOrMobile ? 'index.html' : urlPath.replace(/^\/+/, '');
       const full = path.join(DIST_WEB, target);
       if (!full.startsWith(DIST_WEB) || !fs.existsSync(full)) {
         res.writeHead(404);
@@ -116,7 +120,7 @@ function startStaticServer(getSnapshotResponse, getAppJs) {
       }
       const ext = path.extname(full);
       res.writeHead(200, { 'content-type': mime[ext] || 'application/octet-stream', 'cache-control': 'no-store' });
-      res.end(fs.readFileSync(full));
+      res.end(req.method === 'HEAD' ? undefined : fs.readFileSync(full));
     });
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address();
@@ -197,7 +201,9 @@ async function waitForPort(proc) {
   });
 }
 
-async function createPage(browserWsBase, width, height, initScript = null, reducedMotion = 'no-preference') {
+const BANNED_METAPHORS = JSON.parse(fs.readFileSync(path.join(ROOT, 'content', 'banned-metaphors.json'), 'utf8'));
+
+async function createPage(browserWsBase, width, height, initScript = null, reducedMotion = 'no-preference', mobileOpts = null) {
   const port = new URL(browserWsBase).port;
   const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
   const cdp = new CDPClient(target.webSocketDebuggerUrl);
@@ -222,7 +228,12 @@ async function createPage(browserWsBase, width, height, initScript = null, reduc
     }
   });
 
-  await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  const isMobile = Boolean(mobileOpts && mobileOpts.mobile);
+  const dpr = mobileOpts && mobileOpts.deviceScaleFactor ? mobileOpts.deviceScaleFactor : (isMobile ? 2 : 1);
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: isMobile });
+  if (isMobile) {
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  }
   await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reducedMotion }] });
 
   cdp.on('Runtime.exceptionThrown', (p) => {
@@ -704,12 +715,286 @@ async function runOfflineBundleCheck(wsBase, failShotDir) {
   }
 }
 
+async function dispatchTap(cdp, x, y) {
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: Math.round(x), y: Math.round(y), id: 1, radiusX: 4, radiusY: 4, force: 1 }],
+  });
+  await new Promise((r) => setTimeout(r, 40));
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  });
+  await new Promise((r) => setTimeout(r, 120));
+}
+
+async function auditMobileLayout(cdp, label) {
+  const res = await cdp.eval(`(() => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const docOverflow = document.documentElement.scrollWidth > vw + 1;
+    const scrollOverflows = [];
+    document.querySelectorAll('#mobile-shell .m-panel.is-active, #reading-stage.is-open .rs-body').forEach((el) => {
+      if (el.scrollWidth > el.clientWidth + 2) {
+        scrollOverflows.push({ id: el.id || el.className, sw: el.scrollWidth, cw: el.clientWidth });
+      }
+    });
+    const isChip = (el) => el.matches('.edge-jump-chip, .term-chip, .cat-pill, .m-cat-pill, .tc-jump-btn, .tc-rel-btn, .learn-toggle, .rs-btn');
+    const badTargets = [];
+    const occluded = [];
+    const candidates = document.querySelectorAll('#mobile-shell button, #mobile-shell [role="tab"], #mobile-shell input[type="search"], #reading-stage.is-open button');
+    candidates.forEach((el) => {
+      const st = window.getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden' || st.pointerEvents === 'none') return;
+      if (el.closest('[inert]') || el.closest('[aria-hidden="true"]')) return;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return;
+      if (r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) return;
+      const minH = isChip(el) ? 34 : 43;
+      const minW = isChip(el) ? 24 : 43;
+      if (r.height < minH || r.width < minW) {
+        badTargets.push({ tag: el.tagName, cls: el.className, text: (el.textContent || '').trim().slice(0, 24), w: Math.round(r.width), h: Math.round(r.height) });
+      }
+      // Check unoccluded only for fully in-viewport primary chrome controls
+      if (r.top >= 4 && r.bottom <= vh - 4 && r.left >= 4 && r.right <= vw - 4 && el.matches('#mobile-topbar button, #mobile-tabbar button')) {
+        const cx = Math.min(vw - 1, Math.max(1, r.left + r.width / 2));
+        const cy = Math.min(vh - 1, Math.max(1, r.top + r.height / 2));
+        const topEl = document.elementFromPoint(cx, cy);
+        if (topEl && !el.contains(topEl) && !topEl.contains(el)) {
+          occluded.push({ text: (el.textContent || '').trim().slice(0, 20), by: topEl.id || topEl.className || topEl.tagName });
+        }
+      }
+    });
+    return { vw, vh, docOverflow, docSw: document.documentElement.scrollWidth, scrollOverflows, badTargets, occluded };
+  })()`);
+  assert(!res.docOverflow, `${label}: horizontal overflow docSw=${res.docSw} > vw=${res.vw}`);
+  assert(res.scrollOverflows.length === 0, `${label}: scroll container overflow ${JSON.stringify(res.scrollOverflows)}`);
+  assert(res.badTargets.length === 0, `${label}: tap target violation ${JSON.stringify(res.badTargets.slice(0, 6))}`);
+  assert(res.occluded.length === 0, `${label}: occluded primary controls ${JSON.stringify(res.occluded)}`);
+  return res;
+}
+
+async function assertNoBannedMetaphorsInDom(cdp, label) {
+  const txt = await cdp.eval(`document.getElementById('mobile-shell').innerText + '\\n' + (document.getElementById('reading-stage').classList.contains('is-open') ? document.getElementById('reading-stage').innerText : '')`);
+  assert(!txt.includes('{{'), `${label}: unresolved template token in DOM`);
+  for (const pat of BANNED_METAPHORS.patterns) {
+    const rx = new RegExp(pat.regex);
+    assert(!rx.test(txt), `${label}: banned metaphor ${pat.id} leaked into mobile DOM`);
+  }
+}
+
+async function runGate7B(baseUrl, wsBase, fixtureState, shotDir) {
+  const viewports = [
+    { width: 390, height: 844, name: '390x844', shot: true },
+    { width: 360, height: 800, name: '360x800', shot: false },
+    { width: 430, height: 932, name: '430x932', shot: false },
+    { width: 844, height: 390, name: '844x390-landscape', shot: false },
+  ];
+  const checked = [];
+
+  // Static mobile assets served cleanly (manifest + icons + /m + /m/)
+  for (const p of ['/m', '/m/', '/manifest.webmanifest', '/icons/icon.svg', '/icons/apple-touch-icon.png']) {
+    const r = await fetch(baseUrl + p);
+    assert(r.status === 200, `Mock server ${p} returned ${r.status}`);
+  }
+
+  for (const vp of viewports) {
+    fixtureState.mode = 'v55';
+    const p = await createPage(wsBase, vp.width, vp.height, `localStorage.setItem('kc01_theme_v2','dark');`, 'no-preference', { mobile: true, deviceScaleFactor: 2 });
+    try {
+      await p.cdp.send('Page.navigate', { url: baseUrl + '/m' });
+      await waitFrames(p.cdp, 4);
+      const dbg0 = await p.cdp.eval('window.__KC_DEBUG__');
+      assert(dbg0 && dbg0.viewMode === 'mobile', `${vp.name}: expected mobile viewMode, got ${JSON.stringify(dbg0)}`);
+      assert(dbg0.renderedNodeCount === 21 && dbg0.renderedEdgeCount === 40, `${vp.name}: node/edge counts wrong`);
+      assert(dbg0.hitRadiusPx >= 32, `${vp.name}: hitRadiusPx < 32`);
+      await auditMobileLayout(p.cdp, `${vp.name}-orbit`);
+      await assertNoBannedMetaphorsInDom(p.cdp, `${vp.name}-orbit`);
+      if (vp.shot && shotDir) {
+        await saveShot(p.cdp, path.join(shotDir, 'kc-mobile-390x844-orbit.png'));
+      }
+
+      // Check all 5 tabs
+      for (const tab of ['decks', 'ontology', 'flows', 'glossary']) {
+        await p.cdp.eval(`KC.mobile.switchMobileTab('${tab}')`);
+        await new Promise((r) => setTimeout(r, 80));
+        await auditMobileLayout(p.cdp, `${vp.name}-${tab}`);
+        await assertNoBannedMetaphorsInDom(p.cdp, `${vp.name}-${tab}`);
+        if (vp.shot && shotDir && tab === 'decks') {
+          await saveShot(p.cdp, path.join(shotDir, 'kc-mobile-390x844-decks.png'));
+        }
+        if (vp.shot && shotDir && tab === 'ontology') {
+          await saveShot(p.cdp, path.join(shotDir, 'kc-mobile-390x844-ontology.png'));
+        }
+      }
+
+      // Glossary search SO_PEERCRED overflow check
+      await p.cdp.eval(`(() => { const inp = document.getElementById('mobile-glossary-search'); inp.value = 'SO_PEERCRED'; inp.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await new Promise((r) => setTimeout(r, 60));
+      await auditMobileLayout(p.cdp, `${vp.name}-glossary-search`);
+
+      // Detailed interaction suite on 390x844
+      if (vp.name === '390x844') {
+        // Real CDP touch tap on Decks card opens Bottom-Sheet Reader
+        await p.cdp.eval(`KC.mobile.switchMobileTab('decks')`);
+        await new Promise((r) => setTimeout(r, 80));
+        const ctaRect = await p.cdp.eval(`(() => { const b = document.querySelector('#mpanel-decks .m-card-cta'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        await dispatchTap(p.cdp, ctaRect.x, ctaRect.y);
+        await new Promise((r) => setTimeout(r, 150));
+        const dbgSheet = await p.cdp.eval('window.__KC_DEBUG__');
+        assert(dbgSheet.readerOpen === true && dbgSheet.sheetDetent === 'half', `390x844: touch tap on Decks did not open half sheet: ${JSON.stringify(dbgSheet)}`);
+        await auditMobileLayout(p.cdp, '390x844-reader-half');
+        await assertNoBannedMetaphorsInDom(p.cdp, '390x844-reader-half');
+        if (shotDir) {
+          await saveShot(p.cdp, path.join(shotDir, 'kc-mobile-390x844-reader.png'));
+        }
+
+        // Detents peek & full overflow check
+        await p.cdp.eval(`KC.mobile.setSheetDetent('peek')`);
+        await new Promise((r) => setTimeout(r, 80));
+        await auditMobileLayout(p.cdp, '390x844-reader-peek');
+        await p.cdp.eval(`KC.mobile.setSheetDetent('full')`);
+        await new Promise((r) => setTimeout(r, 80));
+        await auditMobileLayout(p.cdp, '390x844-reader-full');
+
+        // Live snapshot refresh preserves Reader scroll & active inline term (KM-8)
+        await p.cdp.eval(`(() => {
+          const body = document.getElementById('rs-body');
+          const chip = body.querySelector('.term-chip');
+          if (chip) chip.click();
+          body.scrollTop = 180;
+        })()`);
+        const beforeSnap = await p.cdp.eval(`({ st: document.getElementById('rs-body').scrollTop, term: KC.state.activeInlineTerm })`);
+        fixtureState.mode = 'v56';
+        await p.cdp.eval(`KC_DASHBOARD_ADAPTER.applySnapshot(${JSON.stringify(makeFixture(FALLBACK_SNAP, { live_version: 56, owing_use: 29, refused: 9, snapshot_rev: 2000000056 }))})`);
+        const afterSnap = await p.cdp.eval(`({ st: document.getElementById('rs-body').scrollTop, term: KC.state.activeInlineTerm, ver: window.__KC_DEBUG__.liveVersion })`);
+        assert(afterSnap.ver === 56, '390x844: snapshot refresh did not apply v56');
+        assert(afterSnap.term === beforeSnap.term, `390x844: active inline term lost across refresh (${beforeSnap.term} -> ${afterSnap.term})`);
+        assert(Math.abs(afterSnap.st - beforeSnap.st) <= 4, `390x844: reader scroll lost across refresh (${beforeSnap.st} -> ${afterSnap.st})`);
+
+        // History Back closes Reader, Forward reopens it (KM-10)
+        await p.cdp.eval(`window.history.back()`);
+        await new Promise((r) => setTimeout(r, 180));
+        assert((await p.cdp.eval('window.__KC_DEBUG__.readerOpen')) === false, '390x844: History Back did not close Reader');
+        await p.cdp.eval(`window.history.forward()`);
+        await new Promise((r) => setTimeout(r, 180));
+        assert((await p.cdp.eval('window.__KC_DEBUG__.readerOpen')) === true, '390x844: History Forward did not reopen Reader');
+        await p.cdp.eval(`KC.reader.closeNodeReader()`);
+
+        // Off-Orbit Flows playback advances while RAF is paused (KM-7)
+        await p.cdp.eval(`(() => { KC.mobile.switchMobileTab('flows'); KC.simulator.setMode('S1'); KC.state.playing = true; KC.state.stepTimer = 4.95; })()`);
+        const rafOff = await p.cdp.eval('window.__KC_DEBUG__.rafActive');
+        assert(rafOff === false, '390x844: RAF should pause on Flows tab');
+        const stepBefore = await p.cdp.eval('window.__KC_DEBUG__.scenarioStep');
+        await new Promise((r) => setTimeout(r, 600));
+        const stepAfter = await p.cdp.eval('window.__KC_DEBUG__.scenarioStep');
+        assert(stepAfter !== stepBefore, `390x844: Flows playback did not advance off-Orbit (${stepBefore} -> ${stepAfter})`);
+
+        // Returning to Orbit restarts RAF cleanly once and updates projections
+        const framesBeforeBack = await p.cdp.eval('window.__KC_DEBUG__.completedFrames');
+        await p.cdp.eval(`KC.mobile.switchMobileTab('orbit')`);
+        await new Promise((r) => setTimeout(r, 180));
+        const backDbg = await p.cdp.eval('window.__KC_DEBUG__');
+        assert(backDbg.rafActive === true && backDbg.projectedCount === 21 && backDbg.completedFrames > framesBeforeBack, `390x844: Orbit RAF failed to restart (frames ${framesBeforeBack} -> ${backDbg.completedFrames}): ${JSON.stringify(backDbg)}`);
+
+        // Real 2-finger pinch zooms without opening Reader (KM-7)
+        const zoomBefore = await p.cdp.eval('window.__KC_DEBUG__.targetZoom');
+        await p.cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [
+            { x: 150, y: 380, id: 1, radiusX: 4, radiusY: 4, force: 1 },
+            { x: 240, y: 380, id: 2, radiusX: 4, radiusY: 4, force: 1 },
+          ],
+        });
+        await p.cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [
+            { x: 110, y: 380, id: 1, radiusX: 4, radiusY: 4, force: 1 },
+            { x: 280, y: 380, id: 2, radiusX: 4, radiusY: 4, force: 1 },
+          ],
+        });
+        await p.cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchEnd',
+          touchPoints: [{ x: 110, y: 380, id: 1, radiusX: 4, radiusY: 4, force: 1 }],
+        });
+        await p.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await new Promise((r) => setTimeout(r, 120));
+        const pinchAfter = await p.cdp.eval('window.__KC_DEBUG__');
+        assert(pinchAfter.targetZoom > zoomBefore + 0.1, `390x844: pinch did not zoom (${zoomBefore} -> ${pinchAfter.targetZoom})`);
+        assert(pinchAfter.readerOpen === false, '390x844: pinch spuriously opened Reader');
+
+        // Real CDP touch tap on Orbit node opens Bottom-Sheet Reader (KM-6)
+        await p.cdp.eval(`KC.simulator.setMode('LIVE'); KC.simulator.setActiveLayer('ALL');`);
+        await new Promise((r) => setTimeout(r, 250));
+        const nodePt = await p.cdp.eval(`(() => {
+          const r = document.getElementById('orbital-canvas').getBoundingClientRect();
+          const p = KC.state.projected.get('pg17-corpus-work');
+          return p ? { x: r.left + p.sx, y: r.top + p.sy } : null;
+        })()`);
+        assert(nodePt !== null, '390x844: missing projected pg17-corpus-work on Orbit');
+        await new Promise((r) => setTimeout(r, 300)); // clear post-pinch tap suppression
+        await dispatchTap(p.cdp, nodePt.x, nodePt.y);
+        await new Promise((r) => setTimeout(r, 160));
+        assert((await p.cdp.eval('window.__KC_DEBUG__.readerOpen')) === true, '390x844: touch tap on Orbit node did not open Reader');
+      }
+
+      assert(p.pageErrors.length === 0, `${vp.name}: pageErrors=${JSON.stringify(p.pageErrors)}`);
+      assert(p.consoleErrors.length === 0, `${vp.name}: consoleErrors=${JSON.stringify(p.consoleErrors)}`);
+      assert(p.externalRequests.length === 0, `${vp.name}: externalRequests=${JSON.stringify(p.externalRequests)}`);
+      checked.push(vp.name);
+    } finally {
+      await p.close();
+    }
+  }
+
+  // Routing precedence & 1-tap Desktop/Mobile switch without reload (KM-10)
+  const pRouteM = await createPage(wsBase, 1280, 720, `sessionStorage.clear();`);
+  try {
+    await pRouteM.cdp.send('Page.navigate', { url: baseUrl + '/m' });
+    await waitFrames(pRouteM.cdp, 2);
+    assert((await pRouteM.cdp.eval('document.documentElement.dataset.view')) === 'mobile', '/m at 1280x720 did not force mobile');
+    await pRouteM.cdp.send('Page.navigate', { url: baseUrl + '/?view=mobile' });
+    await waitFrames(pRouteM.cdp, 2);
+    assert((await pRouteM.cdp.eval('document.documentElement.dataset.view')) === 'mobile', '/?view=mobile at 1280x720 did not force mobile');
+    await pRouteM.cdp.eval(`document.getElementById('m-btn-desktop').click()`);
+    await new Promise((r) => setTimeout(r, 80));
+    assert((await pRouteM.cdp.eval('document.documentElement.dataset.view')) === 'desktop', '1-tap PC switch failed');
+    await pRouteM.cdp.eval(`document.getElementById('btn-switch-mobile').click()`);
+    await new Promise((r) => setTimeout(r, 80));
+    assert((await pRouteM.cdp.eval('document.documentElement.dataset.view')) === 'mobile', '1-tap 모바일 switch failed');
+  } finally {
+    await pRouteM.close();
+  }
+
+  const pRouteD = await createPage(wsBase, 390, 844, `sessionStorage.clear();`, 'no-preference', { mobile: true, deviceScaleFactor: 2 });
+  try {
+    await pRouteD.cdp.send('Page.navigate', { url: baseUrl + '/?view=desktop' });
+    await waitFrames(pRouteD.cdp, 2);
+    assert((await pRouteD.cdp.eval('document.documentElement.dataset.view')) === 'desktop', '/?view=desktop at 390x844 did not force desktop');
+  } finally {
+    await pRouteD.close();
+  }
+
+  return {
+    status: 'ok',
+    viewports: checked,
+    routingVerified: ['/m@1280', '?view=mobile@1280', '?view=desktop@390', '1tap_toggle'],
+    interactionsVerified: ['decks_touch_open', 'orbit_node_touch_open', 'pinch_suppress', 'flows_off_orbit_autoplay', 'raf_restart', 'history_back_forward', 'snapshot_scroll_preserve'],
+    screenshots: shotDir ? [
+      'kc-mobile-390x844-orbit.png',
+      'kc-mobile-390x844-decks.png',
+      'kc-mobile-390x844-ontology.png',
+      'kc-mobile-390x844-reader.png',
+    ] : [],
+  };
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const chrome = findChromium();
   if (!chrome) {
     if (args.requireBrowser) {
-      console.error('GATE 7A FAIL: Chromium binary not found (--require-browser)');
+      console.error('GATE 7 FAIL: Chromium binary not found (--require-browser)');
       process.exit(1);
     }
     console.log(JSON.stringify({ gate7: 'skipped_no_browser' }));
@@ -764,6 +1049,9 @@ async function main() {
     const shot1920 = args.screenshotDir ? path.join(args.screenshotDir, 'kc-v2-verified-1920x1080.png') : null;
 
     const r1280 = await runCoreChecks(baseUrl, wsBase, 1280, 720, shot1280, '1280x720', args.screenshotDir);
+    if (args.screenshotDir && shot1280 && fs.existsSync(shot1280)) {
+      fs.copyFileSync(shot1280, path.join(args.screenshotDir, 'kc-desktop-1280x720-verified.png'));
+    }
     const r1920 = await runCoreChecks(baseUrl, wsBase, 1920, 1080, shot1920, '1920x1080', args.screenshotDir);
     await runInteractiveAndLiveTests(wsBase, fixtureState, baseUrl, args.screenshotDir);
     await runReducedMotionCheck(baseUrl, wsBase, args.screenshotDir);
@@ -789,27 +1077,33 @@ async function main() {
       )
     );
 
+    const gate7b = await runGate7B(baseUrl, wsBase, fixtureState, args.screenshotDir);
+
     console.log(JSON.stringify({
       status: 'ok',
       chromium: chrome,
-      r1280: {
-        nonBgRatio: +r1280.px.nonBgRatio.toFixed(4),
-        lumaVariance: +r1280.px.lumaVariance.toFixed(1),
-        distinctBuckets: r1280.px.distinctBuckets,
-        overlaps: r1280.geom.overlaps.length,
+      gate7a: {
+        status: 'ok',
+        r1280: {
+          nonBgRatio: +r1280.px.nonBgRatio.toFixed(4),
+          lumaVariance: +r1280.px.lumaVariance.toFixed(1),
+          distinctBuckets: r1280.px.distinctBuckets,
+          overlaps: r1280.geom.overlaps.length,
+        },
+        r1920: {
+          nonBgRatio: +r1920.px.nonBgRatio.toFixed(4),
+          lumaVariance: +r1920.px.lumaVariance.toFixed(1),
+          distinctBuckets: r1920.px.distinctBuckets,
+          overlaps: r1920.geom.overlaps.length,
+        },
+        liveAdapterTested: ['v55', 'v56', 'reject_old_rev', 'short_sla_stale', 'invalid200', 'http500', 'sticky_http401'],
+        scenariosTested: ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7'],
+        reducedMotionOk: true,
+        readerOpenBoundsOk: true,
+        negativeProofsCaught: ['rings-only', 'skipped-node-render', 'reference-error'],
+        offlineBundleOk: true,
       },
-      r1920: {
-        nonBgRatio: +r1920.px.nonBgRatio.toFixed(4),
-        lumaVariance: +r1920.px.lumaVariance.toFixed(1),
-        distinctBuckets: r1920.px.distinctBuckets,
-        overlaps: r1920.geom.overlaps.length,
-      },
-      liveAdapterTested: ['v55', 'v56', 'reject_old_rev', 'short_sla_stale', 'invalid200', 'http500', 'sticky_http401'],
-      scenariosTested: ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7'],
-      reducedMotionOk: true,
-      readerOpenBoundsOk: true,
-      negativeProofsCaught: ['rings-only', 'skipped-node-render', 'reference-error'],
-      offlineBundleOk: true,
+      gate7b,
     }));
   } finally {
     server.close();
