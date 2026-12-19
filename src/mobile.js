@@ -419,13 +419,23 @@
       '<button type="button" class="m-btn-primary m-peek-open" data-m-open-node="' + escHtml(node.id) + '">상세 열기</button>';
   }
 
-  var LIVE_METRIC_PREFIXES = [
+  var LIVE_METRIC_PATHS = [
     'live_metrics.',
     'counter_kpis.',
-    'host_health.',
     'session_liveness.',
     'orchestrator.',
-    'data_architecture.core_tables.'
+    'data_architecture.core_tables.',
+    'data_architecture.work_schema_size_mb',
+    'host_health.active_holds',
+    'host_health.open_findings',
+    'host_health.services_unhealthy',
+    'host_health.write_set_overlaps',
+    'host_health.vps_load',
+    'host_health.pc_online',
+    'host_health.pc_load_1m',
+    'host_health.intents_total',
+    'host_health.top_pool_',
+    'host_health.services.'
   ];
 
   function classifyNodeMetricProvenance(node, renderedMetric, liveNow) {
@@ -442,8 +452,10 @@
     var hasNonLivePath = false;
     while ((match = re.exec(tpl)) !== null) {
       var p = match[1];
-      var isLiveField = LIVE_METRIC_PREFIXES.some(function (prefix) {
-        return p.indexOf(prefix) === 0;
+      var isLiveField = LIVE_METRIC_PATHS.some(function (rule) {
+        return rule.charAt(rule.length - 1) === '.' || rule.charAt(rule.length - 1) === '_'
+          ? p.indexOf(rule) === 0
+          : p === rule;
       });
       if (isLiveField) hasLivePath = true;
       else hasNonLivePath = true;

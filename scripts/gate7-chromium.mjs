@@ -980,31 +980,29 @@ async function runGate7B(baseUrl, wsBase, fixtureState, shotDir) {
         assert((await p.cdp.eval(`document.getElementById('m-live-label').textContent`)) === 'AUTH', '390x844: AUTH badge mismatch');
       }
 
-      // Landscape Reader usability & close/footer checks across ALL 3 detents (KF-4)
-      if (vp.name === '844x390-landscape') {
-        for (const det of ['peek', 'half', 'full']) {
-          await p.cdp.eval(`KC.reader.openNodeReader('pg17-corpus-work', 1, { detent: '${det}' })`);
-          await new Promise((r) => setTimeout(r, 260));
-          const landCheck = await p.cdp.eval(`(() => {
-            const body = document.getElementById('rs-body').getBoundingClientRect();
-            const foot = document.getElementById('rs-tour-foot').getBoundingClientRect();
-            const closeBtn = document.getElementById('btn-rs-close');
-            const close = closeBtn.getBoundingClientRect();
-            const topEl = document.elementFromPoint(close.left + close.width / 2, close.top + close.height / 2);
-            return {
-              bodyH: Math.round(body.height),
-              footVisible: foot.height >= 36 && foot.bottom <= window.innerHeight + 1,
-              closeOk: Boolean(topEl && (closeBtn.contains(topEl) || topEl.contains(closeBtn)))
-            };
-          })()`);
-          assert(landCheck.closeOk && landCheck.footVisible, `844x390-landscape Reader ${det} chrome failed: ${JSON.stringify(landCheck)}`);
-          if (det !== 'peek') {
-            assert(landCheck.bodyH >= 80, `844x390-landscape Reader ${det} body too short: ${JSON.stringify(landCheck)}`);
-          }
-          await auditMobileLayout(p.cdp, `844x390-landscape-reader-${det}`);
+      // Reader usability & close/footer checks across ALL 4 mobile viewports and ALL 3 detents (KF-4)
+      for (const det of ['peek', 'half', 'full']) {
+        await p.cdp.eval(`KC.reader.openNodeReader('pg17-corpus-work', 1, { detent: '${det}' })`);
+        await new Promise((r) => setTimeout(r, 260));
+        const detCheck = await p.cdp.eval(`(() => {
+          const body = document.getElementById('rs-body').getBoundingClientRect();
+          const foot = document.getElementById('rs-tour-foot').getBoundingClientRect();
+          const closeBtn = document.getElementById('btn-rs-close');
+          const close = closeBtn.getBoundingClientRect();
+          const topEl = document.elementFromPoint(close.left + close.width / 2, close.top + close.height / 2);
+          return {
+            bodyH: Math.round(body.height),
+            footVisible: foot.height >= 36 && foot.bottom <= window.innerHeight + 1,
+            closeOk: Boolean(topEl && (closeBtn.contains(topEl) || topEl.contains(closeBtn)))
+          };
+        })()`);
+        assert(detCheck.closeOk && detCheck.footVisible, `${vp.name} Reader ${det} chrome failed: ${JSON.stringify(detCheck)}`);
+        if (det !== 'peek') {
+          assert(detCheck.bodyH >= 80, `${vp.name} Reader ${det} body too short: ${JSON.stringify(detCheck)}`);
         }
-        await p.cdp.eval(`KC.reader.closeNodeReader()`);
+        await auditMobileLayout(p.cdp, `${vp.name}-reader-${det}`);
       }
+      await p.cdp.eval(`KC.reader.closeNodeReader()`);
 
       assert(p.pageErrors.length === 0, `${vp.name}: pageErrors=${JSON.stringify(p.pageErrors)}`);
       assert(p.consoleErrors.length === 0, `${vp.name}: consoleErrors=${JSON.stringify(p.consoleErrors)}`);

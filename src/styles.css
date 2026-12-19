@@ -2898,6 +2898,13 @@ html[data-view="mobile"] .rs-body {
   font-size: 15.5px;
   line-height: 1.65;
 }
+html[data-view="mobile"] #reading-stage[data-detent="peek"] .rs-head {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px 14px 4px;
+}
+html[data-view="mobile"] #reading-stage[data-detent="peek"] .rs-subtitle,
 html[data-view="mobile"] #reading-stage[data-detent="peek"] .rs-tabs,
 html[data-view="mobile"] #reading-stage[data-detent="peek"] .rs-body {
   display: none;
