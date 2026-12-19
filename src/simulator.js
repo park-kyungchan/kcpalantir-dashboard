@@ -45,7 +45,8 @@
     state.stepTimer = 0;
     updateScenarioBar();
     if ((!opts || !opts.silentMobile) && KC.mobile && typeof KC.mobile.onStateChange === 'function') {
-      KC.mobile.onStateChange({ syncUrl: !(opts && opts.skipHistory) && delta !== 0 && opts && opts.pushUrl });
+      const shouldSync = !(opts && opts.skipHistory);
+      KC.mobile.onStateChange({ syncUrl: shouldSync, pushUrl: Boolean(opts && opts.pushUrl) });
     }
   }
 

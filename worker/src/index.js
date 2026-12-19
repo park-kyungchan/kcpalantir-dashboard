@@ -66,22 +66,11 @@ function resolveOwnerAuthConfig(env, hostname) {
       }
       return { ok: true, mode: 'shared', auds: ownerAuds };
     }
-    if (rawMode !== '') {
-      return { ok: false, error: 'invalid_mobile_auth_mode' };
+    // KF-1: require explicit 'shared' or 'dedicated' mode on m.kcpalantir.tech (never infer)
+    if (rawMode === '') {
+      return { ok: false, error: 'mobile_auth_mode_required' };
     }
-    // Unset mode: if dedicated mobile AUD is explicitly provided, bind strictly to it;
-    // otherwise reuse primary owner AUD(s). Never falls back when mode === 'dedicated'.
-    if (mobileAuds.length > 0) {
-      return { ok: true, mode: 'dedicated', auds: mobileAuds };
-    }
-    const ownerAuds = parseAudList([
-      ...parseAudList(env.CF_ACCESS_OWNER_AUD),
-      ...parseAudList(env.CF_ACCESS_OWNER_AUDS)
-    ]);
-    if (ownerAuds.length === 0) {
-      return { ok: false, error: 'access_not_configured' };
-    }
-    return { ok: true, mode: 'shared', auds: ownerAuds };
+    return { ok: false, error: 'invalid_mobile_auth_mode' };
   }
   return { ok: false, error: 'host_not_allowed' };
 }

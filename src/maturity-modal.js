@@ -9,15 +9,58 @@
     return typeof v === 'number' && isFinite(v) ? v.toFixed(1).replace(/\.0$/, '') + '%' : '미측정';
   }
 
-  function renderMaturityModal() {
-    var body = document.getElementById('maturity-body');
-    if (!body) return;
-    var snap = KC.snap || {};
+  function fmtCountOrMissing(v) {
+    return typeof v === 'number' && isFinite(v) ? fmtNum(v) : '미측정';
+  }
+
+  function getMaturityCards(snapInput) {
+    var snap = snapInput || KC.snap || {};
     var ck = snap.counter_kpis || {};
     var owing = ck.units_owing_use || {};
     var res = ck.finding_resurrection_14d || {};
     var adhoc = ck.adhoc_timeout_fixed_cap || {};
     var drill = ck.eval_drill_objective_pass || {};
+    return [
+      {
+        key: 'owing_use',
+        label: '정규 owing_use (sql_units_owing_use)',
+        value: fmtCountOrMissing(owing.canonical_count),
+        sub: '대응 지표: 14d 사후 record_use ' + fmtCountOrMissing(owing.recorded_use_post_merge_14d) + '건 · none: 제외',
+        provenance: typeof owing.canonical_count === 'number' && isFinite(owing.canonical_count) ? 'PG' : '미측정',
+        highlight: true
+      },
+      {
+        key: 'resurrection_14d',
+        label: '14d Finding 재발률',
+        value: fmtPct(res.rate_pct),
+        sub: '재발 ' + fmtCountOrMissing(res.resurrected_count) + ' / 종료 ' + fmtCountOrMissing(res.closed_count) + '건',
+        provenance: typeof res.rate_pct === 'number' && isFinite(res.rate_pct) ? 'PG' : '미측정',
+        highlight: false
+      },
+      {
+        key: 'adhoc_timeout',
+        label: '고정 상한 Adhoc 실패율 (' + fmtNum(adhoc.cap_seconds != null ? adhoc.cap_seconds : 300) + 's)',
+        value: fmtPct(adhoc.rate_pct),
+        sub: '시간초과·부분복구 ' + fmtCountOrMissing(adhoc.failed_or_salvaged_count) + ' / 전체 ' + fmtCountOrMissing(adhoc.total_runs) + '회',
+        provenance: typeof adhoc.rate_pct === 'number' && isFinite(adhoc.rate_pct) ? 'PG' : '미측정',
+        highlight: false
+      },
+      {
+        key: 'eval_drill',
+        label: 'evals/drill 객관 통과율 (<=' + fmtNum(drill.max_store_calls != null ? drill.max_store_calls : 2) + ' 호출)',
+        value: fmtPct(drill.pass_rate_pct),
+        sub: '통과 ' + fmtCountOrMissing(drill.passed_count) + ' / 전체 ' + fmtCountOrMissing(drill.total_cases) + '건',
+        provenance: typeof drill.pass_rate_pct === 'number' && isFinite(drill.pass_rate_pct) ? 'PG' : '미측정',
+        highlight: false
+      }
+    ];
+  }
+
+  function renderMaturityModal() {
+    var body = document.getElementById('maturity-body');
+    if (!body) return;
+    var snap = KC.snap || {};
+    var kpiCards = getMaturityCards(snap);
     var sl = snap.session_liveness || {};
     var gates = (snap.data_architecture && snap.data_architecture.cli_gates) || [];
     var bs = snap.telemetry_blind_spots || {};
@@ -26,26 +69,13 @@
     body.innerHTML = '' +
       '<div class="prose-kicker">OPUS S3 · DETERMINISTIC COUNTER-METRIC-PAIRED KPIs ONLY</div>' +
       '<div class="score-grid">' +
-        '<div class="score-card highlight">' +
-          '<div class="sc-k">정규 owing_use (sql_units_owing_use)</div>' +
-          '<div class="sc-v">' + escHtml(fmtNum(owing.canonical_count)) + '</div>' +
-          '<div class="sc-sub">대응 지표: 14d 사후 record_use ' + escHtml(fmtNum(owing.recorded_use_post_merge_14d || 0)) + '건 · none: 제외</div>' +
-        '</div>' +
-        '<div class="score-card">' +
-          '<div class="sc-k">14d Finding 재발률</div>' +
-          '<div class="sc-v">' + escHtml(fmtPct(res.rate_pct)) + '</div>' +
-          '<div class="sc-sub">재발 ' + escHtml(fmtNum(res.resurrected_count || 0)) + ' / 종료 ' + escHtml(fmtNum(res.closed_count || 0)) + '건</div>' +
-        '</div>' +
-        '<div class="score-card">' +
-          '<div class="sc-k">고정 상한 Adhoc 실패율 (' + escHtml(fmtNum(adhoc.cap_seconds || 300)) + 's)</div>' +
-          '<div class="sc-v">' + escHtml(fmtPct(adhoc.rate_pct)) + '</div>' +
-          '<div class="sc-sub">시간초과·부분복구 ' + escHtml(fmtNum(adhoc.failed_or_salvaged_count || 0)) + ' / 전체 ' + escHtml(fmtNum(adhoc.total_runs || 0)) + '회</div>' +
-        '</div>' +
-        '<div class="score-card">' +
-          '<div class="sc-k">evals/drill 객관 통과율 (&lt;=' + escHtml(fmtNum(drill.max_store_calls || 2)) + ' 호출)</div>' +
-          '<div class="sc-v">' + escHtml(fmtPct(drill.pass_rate_pct)) + '</div>' +
-          '<div class="sc-sub">통과 ' + escHtml(fmtNum(drill.passed_count || 0)) + ' / 전체 ' + escHtml(fmtNum(drill.total_cases || 0)) + '건</div>' +
-        '</div>' +
+        kpiCards.map(function (c) {
+          return '<div class="score-card' + (c.highlight ? ' highlight' : '') + '">' +
+            '<div class="sc-k">' + escHtml(c.label) + '</div>' +
+            '<div class="sc-v">' + escHtml(c.value) + '</div>' +
+            '<div class="sc-sub">' + escHtml(c.sub) + '</div>' +
+          '</div>';
+        }).join('') +
       '</div>' +
 
       '<div class="prose-kicker">SESSION LIVENESS (MEASURED)</div>' +
@@ -102,49 +132,6 @@
           '<p>자기채점 주관 점수는 제거됨(Opus S3 anti-Goodharting 원칙).</p>' +
         '</div>' +
       '</div>';
-  }
-
-  function getMaturityCards(snapInput) {
-    var snap = snapInput || KC.snap || {};
-    var ck = snap.counter_kpis || {};
-    var owing = ck.units_owing_use || {};
-    var res = ck.finding_resurrection_14d || {};
-    var adhoc = ck.adhoc_timeout_fixed_cap || {};
-    var drill = ck.eval_drill_objective_pass || {};
-    return [
-      {
-        key: 'owing_use',
-        label: '정규 owing_use (sql_units_owing_use)',
-        value: fmtNum(owing.canonical_count),
-        sub: '대응 지표: 14d 사후 record_use ' + fmtNum(owing.recorded_use_post_merge_14d || 0) + '건',
-        provenance: owing.canonical_count != null ? 'PG' : '미측정',
-        highlight: true
-      },
-      {
-        key: 'resurrection_14d',
-        label: '14d Finding 재발률',
-        value: fmtPct(res.rate_pct),
-        sub: '재발 ' + fmtNum(res.resurrected_count || 0) + ' / 종료 ' + fmtNum(res.closed_count || 0) + '건',
-        provenance: typeof res.rate_pct === 'number' && isFinite(res.rate_pct) ? 'PG' : '미측정',
-        highlight: false
-      },
-      {
-        key: 'adhoc_timeout',
-        label: '고정 상한 Adhoc 실패율 (' + fmtNum(adhoc.cap_seconds || 300) + 's)',
-        value: fmtPct(adhoc.rate_pct),
-        sub: '시간초과·부분복구 ' + fmtNum(adhoc.failed_or_salvaged_count || 0) + ' / 전체 ' + fmtNum(adhoc.total_runs || 0) + '회',
-        provenance: typeof adhoc.rate_pct === 'number' && isFinite(adhoc.rate_pct) ? 'PG' : '미측정',
-        highlight: false
-      },
-      {
-        key: 'eval_drill',
-        label: 'evals/drill 객관 통과율 (<=' + fmtNum(drill.max_store_calls || 2) + ' 호출)',
-        value: fmtPct(drill.pass_rate_pct),
-        sub: '통과 ' + fmtNum(drill.passed_count || 0) + ' / 전체 ' + fmtNum(drill.total_cases || 0) + '건',
-        provenance: typeof drill.pass_rate_pct === 'number' && isFinite(drill.pass_rate_pct) ? 'PG' : '미측정',
-        highlight: false
-      }
-    ];
   }
 
   KC.maturity = { renderMaturityModal: renderMaturityModal, fmtPct: fmtPct, getMaturityCards: getMaturityCards };

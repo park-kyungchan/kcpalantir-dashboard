@@ -55,6 +55,18 @@
   }
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
+  // KF-3: observe mobile Orbit stage rect changes so backing buffer stays synced when rail/peek resizes
+  if (typeof ResizeObserver === 'function') {
+    const mobileStageEl = document.getElementById('mobile-orbit-stage');
+    if (mobileStageEl) {
+      const stageObs = new ResizeObserver(() => {
+        if (state.viewMode === 'mobile' && state.mobileTab === 'orbit') {
+          resizeCanvas();
+        }
+      });
+      stageObs.observe(mobileStageEl);
+    }
+  }
 
   // Single layout scale formula shared by node projection and orbital rings
   function getLayoutScales() {
@@ -91,7 +103,10 @@
     const camDist = 1180;
     const persp = camDist / Math.max(240, camDist + y2);
     const isMob = state.viewMode === 'mobile';
-    const baseScale = isMob ? Math.max(viewW, 300) / 1020 : Math.min(viewW, viewH) / 900;
+    // KF-3: fit both width and height on mobile landscape so nodes never clip vertically
+    const baseScale = isMob
+      ? (viewW > viewH ? Math.min(Math.max(viewW, 300) / 1020, Math.max(viewH, 160) / 680) : Math.max(viewW, 300) / 1020)
+      : Math.min(viewW, viewH) / 900;
     const scale = persp * state.zoom * baseScale;
 
     const shift = isMob ? 0 : state.stageShiftRatio;

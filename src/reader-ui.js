@@ -358,7 +358,11 @@
           if (slot) slot.innerHTML = renderInlineConceptHtml(prevTerm);
         }
       }
-      readerBodyEl.scrollTop = prevScroll;
+      if (typeof readerBodyEl.scrollTo === 'function') {
+        readerBodyEl.scrollTo({ top: prevScroll, behavior: 'instant' });
+      } else {
+        readerBodyEl.scrollTop = prevScroll;
+      }
       const max = readerBodyEl.scrollHeight - readerBodyEl.clientHeight;
       const pct = max > 0 ? Math.min(100, Math.max(0, (readerBodyEl.scrollTop / max) * 100)) : 0;
       progressFillEl.style.width = pct.toFixed(1) + '%';

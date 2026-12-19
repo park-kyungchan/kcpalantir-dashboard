@@ -858,13 +858,18 @@ async function runGate7B(baseUrl, wsBase, fixtureState, shotDir) {
         await auditMobileLayout(p.cdp, '390x844-reader-full');
 
         // Live snapshot refresh preserves Reader scroll & active inline term (KM-8)
+        // Use 'half' detent and wait for height transition so #rs-body actually overflows and scrolls
+        await p.cdp.eval(`KC.mobile.setSheetDetent('half')`);
+        await new Promise((r) => setTimeout(r, 320));
         await p.cdp.eval(`(() => {
           const body = document.getElementById('rs-body');
           const chip = body.querySelector('.term-chip');
           if (chip) chip.click();
-          body.scrollTop = 180;
+          body.scrollTop = Math.min(180, Math.max(0, body.scrollHeight - body.clientHeight));
         })()`);
-        const beforeSnap = await p.cdp.eval(`({ st: document.getElementById('rs-body').scrollTop, term: KC.state.activeInlineTerm })`);
+        const beforeSnap = await p.cdp.eval(`(() => { const b = document.getElementById('rs-body'); return { st: b.scrollTop, sh: b.scrollHeight, ch: b.clientHeight, term: KC.state.activeInlineTerm }; })()`);
+        assert(beforeSnap.st > 40, `390x844: Reader did not actually scroll before refresh (${JSON.stringify(beforeSnap)})`);
+        assert(beforeSnap.term !== null, '390x844: No inline term opened before refresh');
         fixtureState.mode = 'v56';
         await p.cdp.eval(`KC_DASHBOARD_ADAPTER.applySnapshot(${JSON.stringify(makeFixture(FALLBACK_SNAP, { live_version: 56, owing_use: 29, refused: 9, snapshot_rev: 2000000056 }))})`);
         const afterSnap = await p.cdp.eval(`({ st: document.getElementById('rs-body').scrollTop, term: KC.state.activeInlineTerm, ver: window.__KC_DEBUG__.liveVersion })`);
@@ -881,10 +886,22 @@ async function runGate7B(baseUrl, wsBase, fixtureState, shotDir) {
         assert((await p.cdp.eval('window.__KC_DEBUG__.readerOpen')) === true, '390x844: History Forward did not reopen Reader');
         await p.cdp.eval(`KC.reader.closeNodeReader()`);
 
-        // Off-Orbit Flows playback advances while RAF is paused (KM-7)
-        await p.cdp.eval(`(() => { KC.mobile.switchMobileTab('flows'); KC.simulator.setMode('S1'); KC.state.playing = true; KC.state.stepTimer = 4.95; })()`);
+        // Off-Orbit Flows playback advances while RAF is paused (KM-7) + manual step URL sync (KF-5)
+        await p.cdp.eval(`(() => { KC.mobile.switchMobileTab('flows'); KC.simulator.setMode('S1'); KC.state.playing = false; })()`);
         const rafOff = await p.cdp.eval('window.__KC_DEBUG__.rafActive');
         assert(rafOff === false, '390x844: RAF should pause on Flows tab');
+        await p.cdp.eval(`document.querySelector('[data-m-step="1"]').click()`);
+        await new Promise((r) => setTimeout(r, 80));
+        const manualUrl = await p.cdp.eval('window.location.search');
+        assert(manualUrl.includes('step=1'), `390x844: manual step did not sync ?step=1 (got ${manualUrl})`);
+        await p.cdp.eval(`window.history.back()`);
+        await new Promise((r) => setTimeout(r, 120));
+        assert((await p.cdp.eval('window.__KC_DEBUG__.scenarioStep')) === 0, '390x844: Back did not restore step=0');
+        await p.cdp.eval(`window.history.forward()`);
+        await new Promise((r) => setTimeout(r, 120));
+        assert((await p.cdp.eval('window.__KC_DEBUG__.scenarioStep')) === 1, '390x844: Forward did not restore step=1');
+        // Now verify auto-play advances off-Orbit
+        await p.cdp.eval(`(() => { KC.state.playing = true; KC.state.stepTimer = 4.95; })()`);
         const stepBefore = await p.cdp.eval('window.__KC_DEBUG__.scenarioStep');
         await new Promise((r) => setTimeout(r, 600));
         const stepAfter = await p.cdp.eval('window.__KC_DEBUG__.scenarioStep');
@@ -935,7 +952,37 @@ async function runGate7B(baseUrl, wsBase, fixtureState, shotDir) {
         await new Promise((r) => setTimeout(r, 300)); // clear post-pinch tap suppression
         await dispatchTap(p.cdp, nodePt.x, nodePt.y);
         await new Promise((r) => setTimeout(r, 160));
-        assert((await p.cdp.eval('window.__KC_DEBUG__.readerOpen')) === true, '390x844: touch tap on Orbit node did not open Reader');
+        const tapDbg = await p.cdp.eval('window.__KC_DEBUG__');
+        assert(tapDbg.readerOpen === true && tapDbg.selectedNodeId === 'pg17-corpus-work', `390x844: touch tap on Orbit node wrong target: ${JSON.stringify(tapDbg)}`);
+        await p.cdp.eval(`KC.reader.closeNodeReader()`);
+
+        // Mobile LIVE/STALE/ERR/AUTH badge transitions via real fetchNow() (KM-5)
+        await p.cdp.eval(`window.KC_FORCE_LIVE = true; KC_DASHBOARD_ADAPTER.getState().mode = 'live';`);
+        fixtureState.mode = 'v57';
+        await p.cdp.eval(`KC_DASHBOARD_ADAPTER.fetchNow()`);
+        assert((await p.cdp.eval(`document.getElementById('m-live-label').textContent`)) === 'LIVE', '390x844: LIVE badge mismatch');
+        fixtureState.mode = 'http500';
+        await p.cdp.eval(`KC_DASHBOARD_ADAPTER.fetchNow()`);
+        assert((await p.cdp.eval(`document.getElementById('m-live-label').textContent`)) === 'ERR', '390x844: ERR badge mismatch');
+        fixtureState.mode = 'http401';
+        await p.cdp.eval(`KC_DASHBOARD_ADAPTER.fetchNow()`);
+        assert((await p.cdp.eval(`document.getElementById('m-live-label').textContent`)) === 'AUTH', '390x844: AUTH badge mismatch');
+      }
+
+      // Landscape Reader usability & close control occlusion check (KF-4)
+      if (vp.name === '844x390-landscape') {
+        await p.cdp.eval(`KC.reader.openNodeReader('pg17-corpus-work', 1, { detent: 'half' })`);
+        await new Promise((r) => setTimeout(r, 140));
+        const landCheck = await p.cdp.eval(`(() => {
+          const body = document.getElementById('rs-body').getBoundingClientRect();
+          const close = document.getElementById('btn-rs-close').getBoundingClientRect();
+          const topEl = document.elementFromPoint(close.left + close.width / 2, close.top + close.height / 2);
+          const closeBtn = document.getElementById('btn-rs-close');
+          return { bodyH: Math.round(body.height), closeOk: Boolean(topEl && (closeBtn.contains(topEl) || topEl.contains(closeBtn))) };
+        })()`);
+        assert(landCheck.bodyH >= 80 && landCheck.closeOk, `844x390-landscape Reader layout failed: ${JSON.stringify(landCheck)}`);
+        await auditMobileLayout(p.cdp, '844x390-landscape-reader-half');
+        await p.cdp.eval(`KC.reader.closeNodeReader()`);
       }
 
       assert(p.pageErrors.length === 0, `${vp.name}: pageErrors=${JSON.stringify(p.pageErrors)}`);
@@ -962,6 +1009,17 @@ async function runGate7B(baseUrl, wsBase, fixtureState, shotDir) {
     await pRouteM.cdp.eval(`document.getElementById('btn-switch-mobile').click()`);
     await new Promise((r) => setTimeout(r, 80));
     assert((await pRouteM.cdp.eval('document.documentElement.dataset.view')) === 'mobile', '1-tap 모바일 switch failed');
+    // KF-2 regression: switching to Desktop from EVERY non-Orbit mobile tab restores Canvas visibility & input
+    for (const tab of ['orbit', 'decks', 'ontology', 'flows', 'glossary']) {
+      await pRouteM.cdp.eval(`KC.mobile.switchMobileTab('${tab}')`);
+      await new Promise((r) => setTimeout(r, 40));
+      await pRouteM.cdp.eval(`KC.mobile.switchViewMode('desktop')`);
+      await new Promise((r) => setTimeout(r, 60));
+      const cv = await pRouteM.cdp.eval(`(() => { const s = window.getComputedStyle(document.getElementById('orbital-canvas')); return { vis: s.visibility, pe: s.pointerEvents }; })()`);
+      assert(cv.vis === 'visible' && cv.pe === 'auto', `KF-2: canvas hidden/blocked after switching from ${tab} to desktop: ${JSON.stringify(cv)}`);
+      await pRouteM.cdp.eval(`KC.mobile.switchViewMode('mobile')`);
+      await new Promise((r) => setTimeout(r, 40));
+    }
   } finally {
     await pRouteM.close();
   }

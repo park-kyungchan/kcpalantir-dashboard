@@ -70,7 +70,7 @@
     if (!window.history || typeof window.history.replaceState !== 'function') return;
     var nextUrl = buildUrlFromState();
     var curUrl = (window.location.pathname || '/') + (window.location.search || '') + (window.location.hash || '');
-    if (nextUrl === curUrl && !pushEntry) return;
+    if (nextUrl === curUrl) return;
     var histState = {
       viewMode: state.viewMode,
       mobileTab: state.mobileTab,
@@ -212,6 +212,9 @@
     if (nextMode === 'mobile') {
       syncTabPanels();
       renderAllMobile();
+    } else {
+      // KF-2: always restore Canvas visibility & pointer-events when leaving ANY mobile tab
+      syncTabPanels();
     }
     if (state.readerOpen && KC.reader) {
       KC.reader.renderReadingStage({ preserveState: true });
@@ -296,7 +299,7 @@
   function cycleSheetDetent() {
     if (state.sheetDetent === 'peek') setSheetDetent('half');
     else if (state.sheetDetent === 'half') setSheetDetent('full');
-    else setSheetDetent('half');
+    else setSheetDetent('peek');
     if (KC.appHooks && typeof KC.appHooks.updateDebugHandle === 'function') {
       KC.appHooks.updateDebugHandle();
     }
@@ -389,7 +392,9 @@
     var activeId = state.selectedNodeId;
     if (!activeId && state.mode !== 'LIVE' && SCENARIOS[state.mode]) {
       var scStep = SCENARIOS[state.mode].steps[state.scenarioStep % SCENARIOS[state.mode].steps.length];
-      if (scStep && scStep.node) activeId = resolveNodeId(scStep.node);
+      // KF-7: prefer authoritative steps[].nodes array over single node field
+      var firstNode = scStep && Array.isArray(scStep.nodes) && scStep.nodes.length > 0 ? scStep.nodes[0] : (scStep && scStep.node);
+      if (firstNode) activeId = resolveNodeId(firstNode);
     }
     var node = activeId ? NODE_MAP[activeId] : null;
     if (!node) {
@@ -432,7 +437,9 @@
     }).join('');
 
     var snap = KC.snap || {};
-    var provLabel = isLiveSnapshot() ? 'PG' : '기준';
+    // KF-6: never stamp unqualified PG label over fallback/config node metrics
+    var liveNow = isLiveSnapshot();
+    var provLabel = liveNow ? 'LIVE/CFG' : '기준';
 
     root.innerHTML = LAYERS.map(function (lo) {
       var list = grouped[lo.id] || [];
@@ -737,7 +744,7 @@
   function onStateChange(opts) {
     renderAllMobile();
     if (!opts || opts.syncUrl !== false) {
-      syncHistory(false);
+      syncHistory(Boolean(opts && opts.pushUrl));
     }
     if (KC.appHooks && typeof KC.appHooks.updateDebugHandle === 'function') {
       KC.appHooks.updateDebugHandle();
@@ -830,7 +837,8 @@
         }
         var stepBtn = e.target.closest('[data-m-step]');
         if (stepBtn) {
-          KC.simulator.stepScenario(Number(stepBtn.dataset.mStep), { pushUrl: false });
+          // KF-5: manual scenario step updates URL ?step= so reload/Back/Forward restore it
+          KC.simulator.stepScenario(Number(stepBtn.dataset.mStep), { pushUrl: true });
           renderFlows();
           return;
         }

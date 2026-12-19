@@ -95,13 +95,17 @@ async function run() {
     }), noIngestAud)).status, 403);
   });
 
-  // 2. KM-1: Missing, wrong-AUD, and expired JWT all rejected 403 on all protected routes
+  // 2. KM-1: Missing, wrong-AUD, and expired JWT (including clock-skew boundary) all rejected 403
   await check('km1-jwt-rejections', async () => {
     for (const p of ['/', '/m', '/m/', '/manifest.webmanifest', '/api/v1/snapshot']) {
       assert.equal((await worker.fetch(new Request(`https://kcpalantir.tech${p}`), env)).status, 403);
       assert.equal((await worker.fetch(new Request(`https://kcpalantir.tech${p}`, { headers: { 'Cf-Access-Jwt-Assertion': ingestJwt } }), env)).status, 403);
       assert.equal((await worker.fetch(new Request(`https://kcpalantir.tech${p}`, { headers: { 'Cf-Access-Jwt-Assertion': expiredOwnerJwt } }), env)).status, 403);
     }
+    const skewRejectJwt = signJwt({ iss: TEAM_DOMAIN, aud: [OWNER_AUD], exp: now - 31, nbf: now - 300, sub: 'owner' });
+    const skewAcceptJwt = signJwt({ iss: TEAM_DOMAIN, aud: [OWNER_AUD], exp: now - 10, nbf: now - 300, sub: 'owner' });
+    assert.equal((await worker.fetch(new Request('https://kcpalantir.tech/', { headers: { 'Cf-Access-Jwt-Assertion': skewRejectJwt } }), env)).status, 403);
+    assert.equal((await worker.fetch(new Request('https://kcpalantir.tech/', { headers: { 'Cf-Access-Jwt-Assertion': skewAcceptJwt } }), env)).status, 200);
   });
 
   // 3. Static asset returns strict security headers including X-Frame-Options: DENY (KM-11)
@@ -164,9 +168,13 @@ async function run() {
     const badDedEnv = makeEnv({ CF_ACCESS_MOBILE_AUTH_MODE: 'dedicated', CF_ACCESS_MOBILE_OWNER_AUD: '' }).env;
     assert.equal((await worker.fetch(new Request('https://m.kcpalantir.tech/', { headers: { 'Cf-Access-Jwt-Assertion': ownerJwt } }), badDedEnv)).status, 403);
 
-    // Invalid mode fails closed 403
+    // Invalid mode or unset mode (KF-1) fails closed 403 (never infers shared/dedicated)
     const badModeEnv = makeEnv({ CF_ACCESS_MOBILE_AUTH_MODE: 'bypass' }).env;
     assert.equal((await worker.fetch(new Request('https://m.kcpalantir.tech/', { headers: { 'Cf-Access-Jwt-Assertion': ownerJwt } }), badModeEnv)).status, 403);
+    const unsetModeEnv = makeEnv({ CF_ACCESS_MOBILE_AUTH_MODE: '', CF_ACCESS_MOBILE_OWNER_AUD: MOBILE_AUD }).env;
+    const rUnset = await worker.fetch(new Request('https://m.kcpalantir.tech/', { headers: { 'Cf-Access-Jwt-Assertion': mobileJwt } }), unsetModeEnv);
+    assert.equal(rUnset.status, 403);
+    assert.equal((await rUnset.json()).error, 'mobile_auth_mode_required');
 
     // Unknown host rejected 403
     assert.equal((await worker.fetch(new Request('https://evil.example.com/', { headers: { 'Cf-Access-Jwt-Assertion': ownerJwt } }), env)).status, 403);
@@ -290,6 +298,23 @@ async function run() {
       assert.equal(JSON.parse(body429).error, 'kv_write_quota_exceeded');
       assert.equal(body429.includes('secret-token-value'), false);
 
+      // Message-only KV rate limit (no .status property) -> 429 kv_write_quota_exceeded
+      const env429Msg = makeEnv({
+        SNAPSHOT_KV: {
+          get: async () => null,
+          put: async () => {
+            throw new Error('KV PUT failed: 429 Too Many Requests');
+          }
+        }
+      }).env;
+      const r429Msg = await worker.fetch(new Request('https://kcpalantir.tech/_internal/ingest', {
+        method: 'POST',
+        headers: { 'Cf-Access-Jwt-Assertion': ingestJwt, 'X-Dashboard-Timestamp': ts, 'X-Dashboard-HMAC-SHA256': signHmac(ts, SNAP) },
+        body: SNAP
+      }), env429Msg);
+      assert.equal(r429Msg.status, 429);
+      assert.equal((await r429Msg.json()).error, 'kv_write_quota_exceeded');
+
       // Generic storage error containing word "limit" (NOT a KV 429) -> 503 kv_write_failed
       const env503 = makeEnv({
         SNAPSHOT_KV: {
@@ -318,7 +343,9 @@ async function run() {
     }
   });
 
-  console.log(`WORKER_UNIT_TESTS_OK: ${passed}/${passed} passed`);
+  const EXPECTED_TESTS = 10;
+  assert.equal(passed, EXPECTED_TESTS, `expected ${EXPECTED_TESTS} tests, ran ${passed}`);
+  console.log(`WORKER_UNIT_TESTS_OK: ${passed}/${EXPECTED_TESTS} passed`);
 }
 
 run().catch((err) => {

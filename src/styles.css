@@ -2893,6 +2893,7 @@ html[data-view="mobile"] .rs-body {
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
+  scroll-behavior: auto;
   padding: 14px 16px 20px;
   font-size: 15.5px;
   line-height: 1.65;
@@ -2939,7 +2940,7 @@ html[data-view="mobile"] .term-chip {
   margin: 2px 2px;
 }
 
-/* Mobile Landscape Compression (keeps >=44px tap heights!) */
+/* Mobile Landscape Compression (keeps >=44px tap heights & scrollable Reader body!) */
 @media (max-height: 500px) and (orientation: landscape) {
   html[data-view="mobile"] .m-topbar {
     min-height: calc(44px + env(safe-area-inset-top, 0px));
@@ -2953,7 +2954,14 @@ html[data-view="mobile"] .term-chip {
     gap: 4px;
   }
   html[data-view="mobile"] .m-tab-sub { display: none; }
-  html[data-view="mobile"] #reading-stage[data-detent="peek"] { height: 52dvh; }
-  html[data-view="mobile"] #reading-stage[data-detent="half"] { height: 74dvh; }
-  html[data-view="mobile"] #reading-stage[data-detent="full"] { height: 95dvh; }
+  html[data-view="mobile"] #reading-stage[data-detent="peek"] { height: 48dvh; }
+  html[data-view="mobile"] #reading-stage[data-detent="half"] { height: 84dvh; }
+  html[data-view="mobile"] #reading-stage[data-detent="full"] { height: 96dvh; }
+  html[data-view="mobile"] .rs-sheet-handle { min-height: 44px; }
+  html[data-view="mobile"] .rs-head { padding: 6px 12px 4px; }
+  html[data-view="mobile"] .rs-title { font-size: 15px; margin-bottom: 1px; }
+  html[data-view="mobile"] .rs-subtitle,
+  html[data-view="mobile"] .rs-kpis { display: none; }
+  html[data-view="mobile"] .rs-body { padding: 10px 14px 14px; font-size: 14px; }
+  html[data-view="mobile"] .rs-tour-foot { padding: 4px 10px calc(4px + env(safe-area-inset-bottom, 0px)); }
 }
