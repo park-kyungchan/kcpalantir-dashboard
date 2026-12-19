@@ -1,7 +1,7 @@
 (function (window) {
   'use strict';
   const KC = window.KC;
-  const { state, GLOSSARY, NODE_MAP, TERM_TO_NODES, escHtml } = KC;
+  const { state, GLOSSARY, escHtml } = KC;
 
   const atlasModal = document.getElementById('modal-atlas');
   const atlasSearchInput = document.getElementById('atlas-search');
@@ -42,7 +42,7 @@
 
     const grid = document.getElementById('atlas-grid');
     grid.innerHTML = matched.length
-      ? matched.map((t) => renderTermCardHtml(t)).join('')
+      ? matched.map((t) => KC.reader.renderTermCardHtml(t)).join('')
       : '<p style="color:var(--reader-muted);font-size:14px;">일치하는 용어가 없습니다. 검색어나 분류 필터를 초기화해 보세요.</p>';
   }
 
@@ -61,7 +61,7 @@
     }
     const jumpBtn = e.target.closest('[data-jump-node]');
     if (jumpBtn) {
-      const nid = jumpBtn.dataset.jumpNode;
+      const nid = KC.resolveNodeId(jumpBtn.dataset.jumpNode);
       const hl = jumpBtn.dataset.hlTerm;
       atlasModal.classList.remove('is-open');
       if (hl) KC.reader.setHighlightedTerm(hl);
@@ -80,7 +80,6 @@
     state.atlasQuery = e.target.value;
     renderConceptAtlas();
   });
-
 
   KC.atlas = { atlasModal, openConceptAtlas, renderConceptAtlas };
 })(window);

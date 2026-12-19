@@ -16,8 +16,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Build dashboard & run all 6 gates
-        run: python3 scripts/build-dashboard.py --check
+      - name: Install pinned ESLint (Gate 5b)
+        run: npm install --no-save eslint@10.10.0
+      - name: Build dashboard & run Gates 1-7A (Headless Chromium)
+        run: |
+          set -o pipefail
+          python3 scripts/build-dashboard.py --verify-gate7 --require-browser --screenshot-dir artifacts/gate7
       - name: Run node --check on every module & bundled output
         run: |
           for f in src/*.js dist/web/app.js worker/src/index.js; do
@@ -25,3 +29,10 @@ jobs:
           done
       - name: Run Cloudflare Worker unit tests
         run: node worker/test_worker.mjs
+      - name: Upload Gate 7 diagnostic screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate7-screenshots
+          path: artifacts/gate7/
+          if-no-files-found: ignore

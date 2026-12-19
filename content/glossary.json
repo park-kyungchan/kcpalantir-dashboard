@@ -471,5 +471,104 @@
       "SSE",
       "HTTPS POST"
     ]
+  },
+  "Semantic Layer": {
+    "category": "Ontology 엔진",
+    "short": "운영 대상(Object type), 관계(Link type), 조회 화면(View), 권한(Grant)을 단일 모델로 정의한 구조입니다.",
+    "meaning": "여러 데이터베이스 테이블에 흩어진 컬럼과 규칙을 운영 개념 단위로 묶어 정의한 의미 모델입니다. 에이전트와 자동화가 개별 SQL 테이블 이름을 외우지 않고 같은 스키마 정의를 참조하도록 유지합니다.",
+    "example": "work@N 스키마 기준 26개 Object type, 63개 Link type, 19개 View, 14개 Grant 정의",
+    "related": [
+      "Ontology",
+      "Object type",
+      "Link type"
+    ]
+  },
+  "Action Log": {
+    "category": "Ontology 엔진",
+    "short": "Ontology 액션으로 일어난 모든 생성·수정·거부 결과를 시간순으로 기록하는 감사 이력입니다.",
+    "meaning": "상태 변경 액션이 실행되거나 제출 조건에서 거부될 때마다 호출자 UID, 대상 객체, 변경 내용, 시각, 결과(accepted/refused)를 순서대로 저장합니다. 여러 액션 유형의 이력을 하나의 타임라인으로 모아 추적합니다.",
+    "example": "PG17 action_log 테이블 및 최근 1h/6h 거부 건수 집계(live_metrics.action_log_1h)",
+    "related": [
+      "Action type",
+      "submission_criteria",
+      "Automate"
+    ]
+  },
+  "Counter KPI": {
+    "category": "에이전트 · CI/CD",
+    "short": "단순 성공 횟수만 보면 놓치기 쉬운 부작용과 미사용 상태를 함께 드러내는 반증 지표입니다.",
+    "meaning": "병합 수나 실행 횟수처럼 부풀려지기 쉬운 단일 지표 대신, 실제 사용 기록이 없는 병합 단위(owing_use)나 14일 내 재발 결함 수처럼 반대 방향 위험을 동시에 측정해 과대평가를 방지하는 지표입니다.",
+    "example": "counter_kpis.units_owing_use.canonical_count 및 finding_resurrection_14d.resurrected_count",
+    "related": [
+      "Telemetry",
+      "Ontology",
+      "Fail-Closed"
+    ]
+  },
+  "Blind Spot": {
+    "category": "에이전트 · CI/CD",
+    "short": "현재 계측 파이프라인에서 아직 수집되지 않거나 비율이 누락된 관측 사각지대입니다.",
+    "meaning": "측정되지 않은 항목을 0이나 정상으로 가정하지 않고, 미계측 비율(%) 또는 미측정 상태로 명시적으로 드러내는 원칙입니다. null 값은 대시보드에서 항상 미측정으로 표시됩니다.",
+    "example": "telemetry_blind_spots.action_log_elapsed_ms_pct, batch_spend_untracked_pct",
+    "related": [
+      "Telemetry",
+      "Counter KPI",
+      "Vertex Batch"
+    ]
+  },
+  "Automate": {
+    "category": "Ontology 엔진",
+    "short": "지정된 이벤트나 상태 변화가 감지되면 후속 액션을 규칙 기반으로 자동 실행하는 메커니즘입니다.",
+    "meaning": "unit_merged, merge_installed, wave_exception 같은 도메인 이벤트를 감시해 등록된 규칙에 따라 배포 실행이나 알림을 트리거합니다. 비정상 반복 시 자동 일시 정지 보호 조건을 검토하며, 현재 ap-orchestrate에서 동기화 행 수 기준으로 표시합니다.",
+    "example": "ap-orchestrate의 7개 규칙 (deliver-run-on-merge, unit-used-on-install 등)",
+    "related": [
+      "Action Log",
+      "systemd",
+      "CI/CD"
+    ]
+  },
+  "Apollo": {
+    "category": "에이전트 · CI/CD",
+    "short": "대상 환경의 제약 조건을 먼저 검증한 뒤 통과한 빌드만 단계별로 승격하는 배포 계획 모델입니다.",
+    "meaning": "배포 전에 환경별 제약 조건(Constraints)과 의존 버전을 먼저 평가하여 실행 가능한 계획(Plan)을 계산합니다. 제약 조건이 바뀌면 기존 계획을 폐기하고 새 계획을 세워 잘못된 승격을 차단합니다.",
+    "example": "ap deliver plan 및 GitHub CI 통과 후 VPS/Local PC 스포크 SHA-256 역검증",
+    "related": [
+      "CI/CD",
+      "SHA-256",
+      "Rollback"
+    ]
+  },
+  "Tailnet Lock": {
+    "category": "네트워크 · 보안",
+    "short": "사설 망(Tailnet)에 합류하는 노드가 신뢰된 서명 키로 검증되었는지 강제하는 보안 기능입니다.",
+    "meaning": "조정 서버가 침해되더라도 승인되지 않은 장치가 사설 네트워크에 몰래 참여하지 못하도록 각 노드의 공개키 서명을 검증하는 메커니즘입니다. 웹 포털의 Google IdP PKCE 인증과 결합해 경계를 이중화합니다.",
+    "example": "VPS <-> Local PC 간 Tailnet 사설 망 및 kcpalantir.tech Google IdP PKCE 앞단 인증",
+    "related": [
+      "Tailnet",
+      "Zero Trust",
+      "Cloudflare Access"
+    ]
+  },
+  "Cold Offload": {
+    "category": "데이터베이스 · PG17",
+    "short": "자주 읽지 않는 백업과 장기 보존 데이터를 암호화해 별도 대용량 저장소로 분리 보관하는 방식입니다.",
+    "meaning": "로컬 디스크 용량을 안정적으로 유지하기 위해 검증이 끝난 세션 기록과 PG17 덤프를 암호화(GPG 등)한 뒤 외부 장기 저장소로 이동시킵니다. 용량 상한과 실제 사용량·암호화 검증 상태를 분리해 표시합니다.",
+    "example": "30 TiB Google Drive 암호화 장기 보관소 (cold_archive_guarded 구성 기준값)",
+    "related": [
+      "GPG",
+      "pg_dump",
+      "Rollback"
+    ]
+  },
+  "Corpus SSoT": {
+    "category": "Ontology 엔진",
+    "short": "설계와 검토에서 근거로 인용하는 공식 참조 문서를 고정 버전으로 보관하는 저장소입니다.",
+    "meaning": "Single Source of Truth의 약자로, 외부 공식 문서와 기술 자료를 변경 불가능한 고정 스냅샷으로 저장해 모든 방법론 설명이 정확한 파일 경로와 줄 번호를 인용하도록 강제합니다.",
+    "example": "외부 고정 참조 문서 저장소 (palantir/, anthropic/, youtube/ 경로 인용)",
+    "related": [
+      "Ontology",
+      "SHA-256",
+      "PR (Pull Request)"
+    ]
   }
 }

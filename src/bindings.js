@@ -20,9 +20,13 @@
     var missing = val === undefined || val === null || val === '';
     if (missing) {
       if (fallback === 'null' || fallback === undefined) {
-        return fmt === 'pct' ? '미측정' : '-';
+        return fmt === 'pct' || fmt === 'num' ? '미측정' : '-';
       }
       return fallback;
+    }
+    // MF-09: never stringify plain objects/arrays to "[object Object]"
+    if (typeof val === 'object') {
+      return '미측정';
     }
     switch (fmt) {
       case 'num':
@@ -45,6 +49,11 @@
       var val = getPath(snap, pathStr);
       return formatValue(val, fmt || 'str', fallback);
     });
+  }
+
+  function resolveNodeText(node, field, snap) {
+    if (!node || typeof node[field] !== 'string') return '';
+    return renderTemplate(node[field], snap);
   }
 
   function compare(lhs, op, rhs) {
@@ -105,6 +114,7 @@
     getPath: getPath,
     formatValue: formatValue,
     renderTemplate: renderTemplate,
+    resolveNodeText: resolveNodeText,
     evalStatus: evalStatus,
     evalKpis: evalKpis,
     evalEvidence: evalEvidence

@@ -72,25 +72,25 @@
         "desc": "워커가 독립 Git worktree에서 수정 후 ap check를 호출하면 sql_check_host가 Local PC(22 CPU) 온라인을 확인하고 cargo clippy/test를 오프로드해 VPS 부하를 낮게 유지합니다."
       },
       {
-        "node": "work54-criteria",
+        "node": "work-criteria",
         "nodes": [
           "session-b-exec-lead",
-          "work54-criteria",
+          "work-criteria",
           "pg17-corpus-work"
         ],
         "edges": [
           [
             "session-b-exec-lead",
-            "work54-criteria"
+            "work-criteria"
           ],
           [
-            "work54-criteria",
+            "work-criteria",
             "pg17-corpus-work"
           ]
         ],
         "color": "#34d399",
-        "title": "4. 독립 리뷰 및 work@54 G1 검증 통과",
-        "desc": "작성자가 아닌 독립 리뷰 세션이 diff를 검토한 뒤 ap review close를 실행하면, work@54 submission_criteria가 subject_required·session_required·writer_cannot_review를 검증하고 accept를 기록합니다."
+        "title": "4. 독립 리뷰 및 work@N G1 검증 통과",
+        "desc": "작성자가 아닌 독립 리뷰 세션이 diff를 검토한 뒤 ap review close를 실행하면, work@N submission_criteria가 subject_required·session_required·writer_cannot_review를 검증하고 accept를 기록합니다."
       },
       {
         "node": "github-ci-deliver",
@@ -134,15 +134,15 @@
     "title": "Fail-Closed 가드레일 거부 및 자가 복구",
     "steps": [
       {
-        "node": "work54-criteria",
+        "node": "work-criteria",
         "nodes": [
           "session-b-exec-lead",
-          "work54-criteria"
+          "work-criteria"
         ],
         "edges": [
           [
             "session-b-exec-lead",
-            "work54-criteria"
+            "work-criteria"
           ]
         ],
         "color": "#fb7185",
@@ -151,19 +151,19 @@
         "desc": "코드 작성 세션이 직접 close_unit_review를 호출하면 PG17 submission_criteria가 $session IN $unit.writers 조건을 탐지해 쓰기 없이 outcome=\"refused\"로 차단합니다."
       },
       {
-        "node": "work54-criteria",
+        "node": "work-criteria",
         "nodes": [
           "session-b-exec-lead",
-          "work54-criteria",
+          "work-criteria",
           "pg17-corpus-work"
         ],
         "edges": [
           [
             "session-b-exec-lead",
-            "work54-criteria"
+            "work-criteria"
           ],
           [
-            "work54-criteria",
+            "work-criteria",
             "pg17-corpus-work"
           ]
         ],
@@ -192,14 +192,14 @@
       {
         "node": "session-b-exec-lead",
         "nodes": [
-          "work54-criteria",
+          "work-criteria",
           "session-b-exec-lead",
           "session-a-forest-keeper"
         ],
         "edges": [
           [
             "session-b-exec-lead",
-            "work54-criteria"
+            "work-criteria"
           ],
           [
             "session-a-forest-keeper",
@@ -221,7 +221,8 @@
         "nodes": [
           "vps-control-host",
           "local-pc-workers",
-          "github-ci-deliver"
+          "github-ci-deliver",
+          "session-b-exec-lead"
         ],
         "edges": [
           [
@@ -264,7 +265,7 @@
           "local-pc-workers",
           "ap-orchestrate",
           "ap-door-auth",
-          "work54-criteria"
+          "work-criteria"
         ],
         "edges": [
           [
@@ -277,7 +278,7 @@
           ],
           [
             "ap-door-auth",
-            "work54-criteria"
+            "work-criteria"
           ]
         ],
         "color": "#2dd4bf",
@@ -387,14 +388,14 @@
       {
         "node": "pg17-corpus-work",
         "nodes": [
-          "work54-criteria",
+          "work-criteria",
           "pg17-corpus-work",
           "data-diode-feed",
           "owner-portal"
         ],
         "edges": [
           [
-            "work54-criteria",
+            "work-criteria",
             "pg17-corpus-work"
           ],
           [
@@ -479,7 +480,8 @@
         "nodes": [
           "ap-watch-archive",
           "vps-control-host",
-          "pg17-backups"
+          "pg17-backups",
+          "pg17-corpus-work"
         ],
         "edges": [
           [
@@ -494,6 +496,153 @@
         "color": "#e5b869",
         "title": "3. ap-archive GPG 복구 검증(ab6d3730) 및 rebuildable 정리(ef9f0c27)",
         "desc": "session-records(ab6d3730, 538.8 MB)는 GPG 업로드 및 복구 검증 후 closed 되었고, 30개 오래된 node_modules(ef9f0c27, 2.19 GiB)는 lockfile 재빌드 가능 등급으로 승인되어 안전하게 회수합니다."
+      }
+    ]
+  },
+  "S7": {
+    "code": "S7",
+    "title": "Ontology 의사결정-액션 순환 (Request -> Criteria -> Action Log -> Telemetry)",
+    "steps": [
+      {
+        "node": "ont-corpus-ssot",
+        "nodes": [
+          "owner-portal",
+          "session-a-forest-keeper",
+          "ont-corpus-ssot"
+        ],
+        "edges": [
+          [
+            "owner-portal",
+            "session-a-forest-keeper"
+          ],
+          [
+            "session-a-forest-keeper",
+            "ont-corpus-ssot"
+          ]
+        ],
+        "color": "#c084fc",
+        "title": "1. 요청 접수 및 Corpus SSoT 근거 확인",
+        "desc": "소유자 요청이 등록되면 Session A가 Corpus SSoT에서 정확한 path:line 근거를 조회해 의도를 구조화합니다."
+      },
+      {
+        "node": "ont-semantic-model",
+        "nodes": [
+          "session-a-forest-keeper",
+          "ont-semantic-model",
+          "pg17-corpus-work"
+        ],
+        "edges": [
+          [
+            "session-a-forest-keeper",
+            "ont-semantic-model"
+          ],
+          [
+            "ont-semantic-model",
+            "pg17-corpus-work"
+          ]
+        ],
+        "color": "#c084fc",
+        "title": "2. Semantic Layer 스키마 정합성 확인",
+        "desc": "현재 활성 스키마(work@N)의 Object type, Link type, View, Grant 정의와 충돌이 없는지 확인합니다."
+      },
+      {
+        "node": "ont-sql-telemetry",
+        "nodes": [
+          "session-b-exec-lead",
+          "ont-sql-telemetry",
+          "pg17-corpus-work"
+        ],
+        "edges": [
+          [
+            "session-b-exec-lead",
+            "ont-sql-telemetry"
+          ],
+          [
+            "ont-sql-telemetry",
+            "pg17-corpus-work"
+          ]
+        ],
+        "color": "#a855f7",
+        "title": "3. 결정론적 SQL 사전 조회 및 Blind Spot 확인",
+        "desc": "Session B가 추측 대신 SQL 함수(ap status --sql-brief)로 현재 상태와 Counter KPI, 미계측 항목을 조회합니다."
+      },
+      {
+        "node": "work-criteria",
+        "nodes": [
+          "ap-door-auth",
+          "ont-semantic-model",
+          "work-criteria"
+        ],
+        "edges": [
+          [
+            "ap-door-auth",
+            "work-criteria"
+          ],
+          [
+            "ont-semantic-model",
+            "work-criteria"
+          ]
+        ],
+        "color": "#34d399",
+        "title": "4. 커널 UID 검증 및 Submission Criteria 평가",
+        "desc": "ap-door가 SO_PEERCRED UID와 Grant를 확인한 뒤 work-criteria가 제출 조건 충족 여부를 판정합니다."
+      },
+      {
+        "node": "ont-action-log",
+        "nodes": [
+          "work-criteria",
+          "ont-action-log",
+          "pg17-corpus-work"
+        ],
+        "edges": [
+          [
+            "work-criteria",
+            "ont-action-log"
+          ],
+          [
+            "ont-action-log",
+            "pg17-corpus-work"
+          ]
+        ],
+        "color": "#c084fc",
+        "title": "5. Action Log 기록 및 트랜잭션 확정",
+        "desc": "조건을 통과하거나 거부된 모든 결과가 시간순 Action Log에 기록되고, 승인된 변경만 PG17에 반영됩니다."
+      },
+      {
+        "node": "data-diode-feed",
+        "nodes": [
+          "ont-action-log",
+          "ap-orchestrate",
+          "ont-sql-telemetry",
+          "pg17-corpus-work",
+          "data-diode-feed",
+          "owner-portal"
+        ],
+        "edges": [
+          [
+            "ont-action-log",
+            "ap-orchestrate"
+          ],
+          [
+            "ont-action-log",
+            "ont-sql-telemetry"
+          ],
+          [
+            "ont-sql-telemetry",
+            "pg17-corpus-work"
+          ],
+          [
+            "pg17-corpus-work",
+            "data-diode-feed"
+          ],
+          [
+            "data-diode-feed",
+            "owner-portal"
+          ]
+        ],
+        "color": "#60a5fa",
+        "title": "6. Automate 연동 및 Data Diode 지표 환류",
+        "desc": "기록된 이력이 Automate 규칙 검토와 SQL 지표 재계산을 거친 뒤, 단방향 Data Diode를 통해 kcpalantir.tech 화면에 반영됩니다."
       }
     ]
   }

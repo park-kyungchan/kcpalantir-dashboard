@@ -43,7 +43,7 @@
   },
   {
     "from": "session-b-exec-lead",
-    "to": "work54-criteria",
+    "to": "work-criteria",
     "proto": "ap review / ont action apply",
     "kind": "guard"
   },
@@ -79,12 +79,12 @@
   },
   {
     "from": "ap-door-auth",
-    "to": "work54-criteria",
+    "to": "work-criteria",
     "proto": "actor_trust=\"uid\" + Grants",
     "kind": "security"
   },
   {
-    "from": "work54-criteria",
+    "from": "work-criteria",
     "to": "pg17-corpus-work",
     "proto": "Validated SQL Transaction",
     "kind": "guard"
@@ -154,5 +154,89 @@
     "to": "ap-orchestrate",
     "proto": "session_liveness / open_finding",
     "kind": "guard"
+  },
+  {
+    "from": "session-a-forest-keeper",
+    "to": "ont-semantic-model",
+    "proto": "Intent Design -> Ontology Schema Read",
+    "kind": "ontology"
+  },
+  {
+    "from": "session-a-forest-keeper",
+    "to": "ont-corpus-ssot",
+    "proto": "Corpus path:line Citation Lookup",
+    "kind": "ontology"
+  },
+  {
+    "from": "session-b-exec-lead",
+    "to": "ont-sql-telemetry",
+    "proto": "ap status --sql-brief / ont fn",
+    "kind": "ontology"
+  },
+  {
+    "from": "quota-pool-router",
+    "to": "ont-sql-telemetry",
+    "proto": "credit_pool / Blind Spot Telemetry",
+    "kind": "data"
+  },
+  {
+    "from": "ont-semantic-model",
+    "to": "work-criteria",
+    "proto": "Object/Link/Grant -> Criteria Binding",
+    "kind": "ontology"
+  },
+  {
+    "from": "work-criteria",
+    "to": "ont-action-log",
+    "proto": "Accepted/Refused -> Action Log",
+    "kind": "ontology"
+  },
+  {
+    "from": "ont-action-log",
+    "to": "ont-sql-telemetry",
+    "proto": "Action Log Stream -> Counter KPIs",
+    "kind": "ontology"
+  },
+  {
+    "from": "ont-action-log",
+    "to": "ap-orchestrate",
+    "proto": "Temporal Trigger / Pause Review",
+    "kind": "control"
+  },
+  {
+    "from": "ont-action-log",
+    "to": "pg17-corpus-work",
+    "proto": "Immutable Action Log Commit",
+    "kind": "data"
+  },
+  {
+    "from": "ont-semantic-model",
+    "to": "pg17-corpus-work",
+    "proto": "work@N Metadata Tables & Views",
+    "kind": "data"
+  },
+  {
+    "from": "ont-sql-telemetry",
+    "to": "pg17-corpus-work",
+    "proto": "Deterministic SQL Views & Functions",
+    "kind": "data"
+  },
+  {
+    "from": "github-ci-deliver",
+    "to": "ont-action-log",
+    "proto": "Apollo Plan / Promotion Record",
+    "kind": "ci"
+  },
+  {
+    "from": "ap-watch-archive",
+    "to": "gdrive-cold-offload",
+    "proto": "Encrypted Cold Offload (30 TiB Drive)",
+    "kind": "archive"
+  },
+  {
+    "from": "pg17-backups",
+    "to": "gdrive-cold-offload",
+    "proto": "Encrypted Dump Offsite Sync",
+    "kind": "archive"
   }
 ]
