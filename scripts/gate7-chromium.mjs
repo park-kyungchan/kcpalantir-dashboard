@@ -1185,7 +1185,12 @@ async function main() {
   } finally {
     server.close();
     proc.kill('SIGKILL');
-    fs.rmSync(userDataDir, { recursive: true, force: true });
+    await new Promise((r) => {
+      if (proc.exitCode !== null || proc.signalCode !== null) return r();
+      const t = setTimeout(r, 1000);
+      proc.once('exit', () => { clearTimeout(t); r(); });
+    });
+    fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 120 });
   }
 }
 
