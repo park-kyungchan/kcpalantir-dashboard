@@ -133,7 +133,11 @@ async function handleIngest(request, env, nowSec) {
   if (!env.INGEST_HMAC_SECRET) {
     return jsonResponse({ error: 'ingest_not_configured' }, 503);
   }
-  if (env.REQUIRE_CF_ACCESS_HEADER === 'true' && !request.headers.get('CF-Access-Client-Id')) {
+  if (
+    env.REQUIRE_CF_ACCESS_HEADER === 'true' &&
+    !request.headers.get('Cf-Access-Jwt-Assertion') &&
+    !request.headers.get('CF-Access-Client-Id')
+  ) {
     return jsonResponse({ error: 'service_auth_required' }, 403);
   }
 
