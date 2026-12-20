@@ -79,6 +79,8 @@ jobs:
             echo "ERROR: Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID secret in GitHub repository/production environment." >&2
             exit 1
           fi
+      - name: Install pinned ESLint (Gate 5b)
+        run: npm install --no-save eslint@10.10.0
       - name: Build deterministic dist/web bundle
         run: |
           set -euo pipefail
