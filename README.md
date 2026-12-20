@@ -32,6 +32,17 @@ Emits two outputs from one source (`dist/` is git-ignored; always deploy from a 
 
 ## Deploy & Rollback (`worker/wrangler.jsonc`)
 
+### Automated Deployment (Recommended — GitHub Actions)
+
+`.github/workflows/deploy.yml` automatically runs Gates 1–7B and deploys `worker/wrangler.jsonc` (`npx wrangler@4.176.0 deploy`) on every `push` to `main` (and `workflow_dispatch`), using two GitHub Secrets (zero Cloudflare deploy keys stored on the VPS):
+
+- `CLOUDFLARE_API_TOKEN`: Minimal custom Cloudflare API Token with ONLY:
+  - `Account` → `Workers Scripts` → `Edit`
+  - `Zone` → `Workers Routes` → `Edit` (scoped strictly to zone `kcpalantir.tech`)
+- `CLOUDFLARE_ACCOUNT_ID`: Target Cloudflare account ID.
+
+### Manual Fallback & Rollback
+
 Deploy from an authenticated workstation (NOT the logged-out VPS):
 
 ```bash
