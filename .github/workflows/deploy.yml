@@ -1,0 +1,103 @@
+name: Deploy kcpalantir.tech
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify Gates 1-7B
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pinned ESLint (Gate 5b)
+        run: npm install --no-save eslint@10.10.0
+      - name: Build dashboard & run Gates 1-7A/7B (Headless Chromium Desktop + Mobile)
+        run: |
+          set -o pipefail
+          python3 scripts/build-dashboard.py --verify-gate7 --require-browser --screenshot-dir artifacts/gate7
+      - name: Run node --check on every module & bundled output
+        run: |
+          for f in src/*.js dist/web/app.js worker/src/index.js; do
+            node --check "$f"
+          done
+      - name: Run Cloudflare Worker unit tests
+        run: node worker/test_worker.mjs
+      - name: Verify Gate 7A + 7B screenshots were generated
+        run: |
+          for img in \
+            artifacts/gate7/kc-desktop-1280x720-verified.png \
+            artifacts/gate7/kc-mobile-390x844-orbit.png \
+            artifacts/gate7/kc-mobile-390x844-decks.png \
+            artifacts/gate7/kc-mobile-390x844-ontology.png \
+            artifacts/gate7/kc-mobile-390x844-reader.png; do
+            test -s "$img" || { echo "Missing screenshot: $img"; exit 1; }
+          done
+
+  deploy:
+    name: Deploy Cloudflare Worker (kcpalantir.tech)
+    needs: verify
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: https://kcpalantir.tech
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify required Cloudflare deploy secrets are configured
+        env:
+          HAS_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAS_CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_CF_TOKEN" != "true" ] || [ "$HAS_CF_ACCOUNT" != "true" ]; then
+            echo "ERROR: Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID secret in GitHub repository/production environment." >&2
+            exit 1
+          fi
+      - name: Build deterministic dist/web bundle
+        run: |
+          set -euo pipefail
+          python3 scripts/build-dashboard.py
+          node worker/test_worker.mjs
+      - name: Deploy Worker & Static Assets via pinned Wrangler
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.176.0 deploy
+      - name: Post-deploy read-only edge probe (expect Cloudflare Access 302)
+        run: |
+          set -euo pipefail
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 https://kcpalantir.tech/)
+          echo "edge_probe_http_status=$code"
+          case "$code" in
+            200|302|303) echo "Edge probe passed (Cloudflare Access / Worker reachable)." ;;
+            *) echo "ERROR: Unexpected edge HTTP status: $code" >&2; exit 1 ;;
+          esac
