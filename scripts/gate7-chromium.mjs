@@ -185,7 +185,7 @@ class CDPClient {
 async function waitForPort(proc) {
   return new Promise((resolve, reject) => {
     let buf = '';
-    const timer = setTimeout(() => reject(new Error('Chromium DevTools startup timeout')), 15000);
+    const timer = setTimeout(() => reject(new Error('Chromium DevTools startup timeout')), 45000);
     proc.stderr.on('data', (chunk) => {
       buf += String(chunk);
       const m = buf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
