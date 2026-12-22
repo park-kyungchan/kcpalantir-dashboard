@@ -94,6 +94,25 @@ jobs:
         run: |
           set -euo pipefail
           npx --yes wrangler@4.176.0 deploy
+      - name: Give the Worker its two alert secrets
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_TARGET_ID: ${{ secrets.LINE_TARGET_ID }}
+        run: |
+          set -euo pipefail
+          for name in LINE_CHANNEL_ACCESS_TOKEN LINE_TARGET_ID; do
+            if [ -z "${!name}" ]; then
+              echo "$name is not set in this repository: the Worker sends no alert."
+              exit 0
+            fi
+          done
+          # The values go through standard input only, never through an argument or the log.
+          for name in LINE_CHANNEL_ACCESS_TOKEN LINE_TARGET_ID; do
+            printf '%s' "${!name}" | npx --yes wrangler@4.176.0 secret put "$name"
+          done
       - name: Post-deploy read-only edge probe (expect Cloudflare Access 302)
         run: |
           set -euo pipefail
