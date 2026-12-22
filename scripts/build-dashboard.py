@@ -189,6 +189,8 @@ def gate1_schema(
     glossary: dict[str, dict],
     scenarios: dict[str, dict],
     metaphors: dict[str, Any],
+    template_html: str = "",
+    mobile_js: str = "",
 ) -> None:
     errs = validate_against_schema(snapshot, schema)
     if errs:
@@ -283,14 +285,24 @@ def gate1_schema(
         ("stale-dump-time", re.compile(r"03:40:00 UTC")),
         ("stale-schema-v54", re.compile(r"\bwork@54\b")),
         ("empty-backticks", re.compile(r"``")),
+        ("stale-freeze-lifted-1221", re.compile(r"2026-12-21\s*(?:잠금\s*)?해제|2026-12-21T06:53:31Z까지\s*유지")),
+        ("broken-systemctl-two-verbs", re.compile(r"systemctl\s+is-enabled\s+is-active")),
+        ("stale-install-seconds", re.compile(r"몇\s*초\s*(?:만에|안에)\s*설치|몇\s*초\s*설치")),
+        ("stale-sqlite-live-standby", re.compile(r"비상\s*롤백\s*대기|48h\s*Soak\)|48h\s*(?:<code>)?schema-freeze\.json(?:</code>)?\s*DDL\s*잠금")),
+        ("retired-ap-deliver-plan-bare", re.compile(r'"cmd"\s*:\s*"ap deliver plan"')),
+        ("retired-ont-view", re.compile(r'"cmd"\s*:\s*"ont view\b')),
     ]
-    for label, payload in [
-        ("nodes.json", nodes),
-        ("edges.json", edges),
-        ("glossary.json", glossary),
-        ("scenarios.json", scenarios),
-    ]:
-        blob = json.dumps(payload, ensure_ascii=False)
+    prose_targets: list[tuple[str, str]] = [
+        ("nodes.json", json.dumps(nodes, ensure_ascii=False)),
+        ("edges.json", json.dumps(edges, ensure_ascii=False)),
+        ("glossary.json", json.dumps(glossary, ensure_ascii=False)),
+        ("scenarios.json", json.dumps(scenarios, ensure_ascii=False)),
+    ]
+    if template_html:
+        prose_targets.append(("src/index.template.html", template_html))
+    if mobile_js:
+        prose_targets.append(("src/mobile.js", mobile_js))
+    for label, blob in prose_targets:
         for check_name, rx in retired_prose_checks:
             rm = rx.search(blob)
             if rm:
@@ -738,7 +750,7 @@ def main() -> int:
     mobile_js_text = (SRC_DIR / "mobile.js").read_text(encoding="utf-8")
 
     # Gates 1-4 before writing dist
-    gate1_schema(snapshot, schema, nodes, edges, glossary, scenarios, metaphors)
+    gate1_schema(snapshot, schema, nodes, edges, glossary, scenarios, metaphors, tpl, mobile_js_text)
     gate2_integrity(nodes, edges, glossary, scenarios)
     bindings_checked = gate3_bindings(nodes, schema)
     gate4_safety(nodes, glossary, scenarios, metaphors, offline_html, bundled_js, css, mobile_js_text, tpl)

@@ -14,7 +14,7 @@
     "category": "OS · 프로세스",
     "short": "리눅스 커널이 소켓에 연결한 상대 프로그램의 PID·UID·GID를 위조 불가능하게 알려주는 옵션입니다.",
     "meaning": "Unix domain socket 통신에서 서버 프로그램이 `getsockopt(..., SO_PEERCRED)`를 호출하면, 리눅스 커널이 연결한 클라이언트의 실제 프로세스 ID(PID)와 사용자 ID(UID)를 직접 반환하는 보안 메커니즘입니다. 클라이언트가 문자열로 신원을 속일 수 없습니다.",
-    "example": "호스트 ap-door.service는 2026-12-22 기준 중지(오케스트레이터 2026-12-25 삭제 예정); 설계상 커널 UID 검증 원리",
+    "example": "호스트 ap-door.service는 2026-12-22 기준 중지(오케스트레이터 2026-12-25 이후 삭제 예정); 설계상 커널 UID 검증 원리",
     "related": [
       "Unix domain socket",
       "UID",
@@ -101,7 +101,7 @@
   "SQLite": {
     "category": "데이터베이스 · PG17",
     "short": "별도 서버 프로세스 없이 단일 디스크 파일 하나로 동작하는 경량 관계형 데이터베이스입니다.",
-    "meaning": "데이터베이스 전체를 하나의 `.sqlite` 파일에 저장하고, 프로그램 내부 라이브러리가 파일을 직접 읽고 쓰는 임베디드 데이터베이스입니다. 2026-12-19 PostgreSQL 17 전환 직후 48시간 대기 파일로 보존했으며, 2026-12-22 기준 VPS의 `work.sqlite`는 제거되었습니다.",
+    "meaning": "데이터베이스 전체를 하나의 `.sqlite` 파일에 저장하고, 프로그램 내부 라이브러리가 파일을 직접 읽고 쓰는 임베디드 데이터베이스입니다. 2026-12-19 PostgreSQL 17 전환 직후 비상 복원용으로 잠시 보존했으며, 2026-12-22 기준 VPS의 `work.sqlite`는 제거되었습니다.",
     "example": "이전 백엔드: work.sqlite (2026-12-19 전환 당시 443.5 MB, 2026-12-22 기준 제거됨)",
     "related": [
       "PostgreSQL 17",
@@ -124,7 +124,7 @@
     "category": "데이터베이스 · PG17",
     "short": "데이터 내용 자체가 아니라 테이블·컬럼·인덱스 같은 데이터베이스 구조를 생성·변경·삭제하는 SQL 명령입니다.",
     "meaning": "Data Definition Language의 약자로 `CREATE TABLE`, `ALTER TABLE`, `DROP INDEX`처럼 데이터의 틀(스키마)을 바꾸는 명령을 말합니다. 일반 데이터 추가/조회(DML: `INSERT`, `SELECT`)와 달리 구조 변경은 영향이 커서, 안정화 기간에는 잠금으로 차단할 수 있습니다.",
-    "example": "2026-12-19 리허설에서 DDL 설치 검증; 48시간 잠금(2026-12-19~12-21)은 해제됨",
+    "example": "2026-12-19 리허설에서 DDL 설치 검증; 48시간 예정 잠금은 2026-12-19 조기 해제 후 같은 날 work@55 설치",
     "related": [
       "schema-freeze.json",
       "PostgreSQL 17",
@@ -134,8 +134,8 @@
   "REPEATABLE READ": {
     "category": "데이터베이스 · PG17",
     "short": "트랜잭션이 시작된 시점의 데이터 스냅샷을 끝까지 일관되게 읽도록 보장하는 데이터베이스 격리 수준입니다.",
-    "meaning": "SQL 트랜잭션 격리 수준 중 하나로, 하나의 조회/내보내기 작업이 진행되는 도중에 다른 프로세스가 데이터를 수정하더라도 작업이 끝날 때까지 처음 시점의 일관된 상태를 읽게 합니다. PG17에서 SQLite로 비상 롤백 내보내기를 할 때 행 불일치를 막습니다.",
-    "example": "ap-store-rehearse export 및 비상 롤백 시 REPEATABLE READ 스냅샷으로 pin_equal=true 검증",
+    "meaning": "SQL 트랜잭션 격리 수준 중 하나로, 하나의 조회/내보내기 작업이 진행되는 도중에 다른 프로세스가 데이터를 수정하더라도 작업이 끝날 때까지 처음 시점의 일관된 상태를 읽게 합니다. 2026-12-19 PG17 전환 당시 SQLite 검증·내보내기에서 행 불일치를 막는 데 사용했습니다.",
+    "example": "2026-12-19 PG17 전환 당시 REPEATABLE READ 스냅샷으로 pin_equal=true 검증 (일회성 전환 도구는 2026-12-22 기준 제거됨)",
     "related": [
       "PostgreSQL 17",
       "Rollback",
@@ -168,7 +168,7 @@
     "category": "데이터베이스 · PG17",
     "short": "새 시스템을 실제 운영 환경에 올린 뒤 일정 시간(예: 48시간) 유지하며 이상 여부를 관찰하는 안정화 검증입니다.",
     "meaning": "단발성 기능 테스트를 통과한 뒤에도 메모리 누수, 디스크 증가, 주기적 배치 충돌 같은 시간 누적 문제를 확인하기 위해 실제 부하 상태에서 장시간 운전하는 절차입니다. 이 기간에는 원인을 흐리는 스키마 변경을 동결합니다.",
-    "example": "PG17 전환 후 48시간 안정화 관찰 (2026-12-19T06:53:31Z ~ 2026-12-21T06:53:31Z, 완료)",
+    "example": "PG17 전환 후 48시간 안정화 잠금으로 시작했으나 2026-12-19 조기 해제하고 같은 날 work@55를 설치함",
     "related": [
       "schema-freeze.json",
       "Rollback",
@@ -179,7 +179,7 @@
     "category": "데이터베이스 · PG17",
     "short": "변경 배포나 이관 이후 문제가 발견되었을 때 시스템을 직전의 검증된 정상 상태로 되돌리는 복구 절차입니다.",
     "meaning": "데이터베이스 전환, 코드 배포, 설정 변경 중 예기치 않은 오류가 발생했을 때 데이터 손실 없이 이전 백엔드나 이전 바이너리 버전으로 되돌리는 실행 경로입니다. 실제 복구 가능성은 사전에 리허설로 검증해야 합니다.",
-    "example": "바이너리 롤백은 ap deliver rollback, 저장소 복구는 ap-pg-dump-hot·ont-backup 암호화 백업 사용 (2026-12-22 기준 일회성 전환 도구 제거됨)",
+    "example": "바이너리 롤백은 ap deliver(rollback: true), 저장소 복구는 ap-pg-dump-hot·ont-backup 암호화 백업 사용 (2026-12-22 기준 일회성 전환 도구 제거됨)",
     "related": [
       "SQLite",
       "REPEATABLE READ",
@@ -266,8 +266,8 @@
   "owner_word": {
     "category": "Ontology 엔진",
     "short": "삭제나 고위험 설치처럼 되돌리기 어려운 작업을 실행하기 위해 소유자의 명시적 승인을 1회용 토큰처럼 기록한 객체입니다.",
-    "meaning": "시스템 운영자(소유자)의 실제 요청 레코드와 연결되어 단 하나의 지정된 고위험 행위(`act_class`: deletion, secret_removal 등)를 단 한 번만 허용하고 사용 즉시 소진시키는 승인 기록입니다. 미발급 시 `word_not_granted`로 거부됩니다.",
-    "example": "삭제·비밀키 정리 등 고위험 작업마다 소유자 승인(owner_word) 1건을 기록하고 소진 (이력: ont fn sql_owner_words)",
+    "meaning": "시스템 운영자(소유자)의 실제 요청 레코드와 연결되어 단 하나의 지정된 고위험 행위(`act_class`: deletion, secret_removal 등)를 단 한 번만 허용하고 사용 즉시 소진시키는 승인 기록입니다. 승인이 없거나(`word_missing`) 승인 상태가 아니면(`word_not_granted`) 거부됩니다.",
+    "example": "삭제·비밀키 정리 등 고위험 작업마다 소유자 승인(owner_word) 1건을 기록하고 소진 (이력 함수: sql_owner_words)",
     "related": [
       "Standing hold",
       "Fail-Closed",
@@ -277,8 +277,8 @@
   "schema-freeze.json": {
     "category": "Ontology 엔진",
     "short": "지정된 종료 시각까지 work 도메인의 스키마(DDL) 변경 설치를 차단하는 잠금 설정 파일입니다.",
-    "meaning": "PG17 전환 직후 48시간 동안 테이블 구조 변경이 섞이지 않도록 생성한 잠금 파일입니다. 2026-12-19T06:53:31Z ~ 2026-12-21T06:53:31Z 잠금은 해제되었으며, 2026-12-22 기준 활성 잠금 파일은 없습니다.",
-    "example": "schema-freeze.lifted-20261219.json (2026-12-21 잠금 해제 기록)",
+    "meaning": "PG17 전환 직후 48시간 예정(`soak_until` 2026-12-21T06:53:31Z)으로 테이블 구조 변경이 섞이지 않도록 생성한 잠금 파일입니다. 2026-12-19에 조기 해제해 같은 날 `work@55`를 설치했으며, 2026-12-22 기준 활성 잠금 파일은 없습니다.",
+    "example": "schema-freeze.lifted-20261219.json (2026-12-19 조기 해제 기록)",
     "related": [
       "DDL",
       "Soak test",
@@ -387,8 +387,8 @@
   "CI/CD": {
     "category": "에이전트 · CI/CD",
     "short": "코드를 저장소에 올릴 때마다 자동 테스트(CI)와 검증된 버전의 자동 배포(CD)를 수행하는 파이프라인입니다.",
-    "meaning": "Continuous Integration(지속적 통합)과 Continuous Delivery(지속적 전달)의 약자입니다. 전체 검사는 PC와 GitHub Actions에서만 실행하고 2 vCPU VPS에서는 돌리지 않습니다. 머지 트레인이 릴리스 바이너리를 미리 빌드해 병합하면 `ap-deliver.timer`(10분 주기)가 이를 받아 몇 초 만에 설치합니다. PR #958 이후 CI 실행 기록은 저장소에 따로 저장하지 않습니다.",
-    "example": "PC/GitHub CI 체크 -> 머지 트레인 릴리스 빌드·병합 -> ap-deliver.timer 몇 초 설치 (오케스트레이터 중지)",
+    "meaning": "Continuous Integration(지속적 통합)과 Continuous Delivery(지속적 전달)의 약자입니다. 전체 검사는 기본적으로 PC와 GitHub Actions에서만 실행하고 2 vCPU VPS에서는 돌리지 않습니다. 머지 트레인이 릴리스 바이너리를 미리 빌드해 병합하면 `ap-deliver.timer`(10분 주기)가 이를 받아 컴파일 없이 약 1분(2026-12-22 기준) 안에 설치합니다. PR #958 이후 CI 실행 기록은 저장소에 따로 저장하지 않습니다.",
+    "example": "PC/GitHub CI 체크 -> 머지 트레인 릴리스 빌드·병합 -> ap-deliver.timer(10분 주기) 컴파일 없이 약 1분 설치 (오케스트레이터 중지)",
     "related": [
       "PR (Pull Request)",
       "Exit code",
@@ -432,7 +432,7 @@
     "category": "에이전트 · CI/CD",
     "short": "시스템이 실행되는 동안 소요 시간, 호출 횟수, 오류율, 비용 같은 측정 숫자를 자동으로 수집·기록하는 계측 체계입니다.",
     "meaning": "추측이 아니라 실측 데이터(`MEASURED`)로 병목과 비용을 판단하기 위해 실행 시간(`elapsed_ms`), 토큰 수, 정산 비용(`settled_usd_micros`), 도구 호출 횟수를 구조화된 로그와 데이터베이스에 남기는 기능입니다.",
-    "example": "미계측 항목(elapsed_ms, 배치 비용 등)은 0으로 가정하지 않고 null(미측정)로 표시",
+    "example": "미계측 항목(배치 비용, AGY 도구 호출 계측률 등)은 0으로 가정하지 않고 null(미측정)로 표시하며 elapsed_ms는 채움률(%)로 집계",
     "related": [
       "Vertex Batch",
       "Rate limit / Quota",
@@ -443,7 +443,7 @@
     "category": "에이전트 · CI/CD",
     "short": "특정 시간(예: 5시간 롤링 창)이나 월간 예산 안에서 모델 API를 호출할 수 있는 허용 잔량 한도입니다.",
     "meaning": "AI 모델 제공자가 계정별로 부여하는 사용량 상한선입니다. `sql_route_model`은 `credit_pool`의 실시간 잔여율과 만료일을 비교해 어느 풀을 우선 사용할지 결정합니다.",
-    "example": "실시간 풀 잔여율은 `ap status --quota --text` 또는 `ont fn sql_route_model`로 조회",
+    "example": "실시간 풀 잔여율은 `ap status --quota --text` 또는 `sql_route_model` 함수로 조회",
     "related": [
       "Vertex Batch",
       "Telemetry",
@@ -519,8 +519,8 @@
   "Automate": {
     "category": "Ontology 엔진",
     "short": "지정된 이벤트나 상태 변화가 감지되면 후속 액션을 규칙 기반으로 자동 실행하는 메커니즘입니다.",
-    "meaning": "도메인 이벤트를 감시해 후속 액션을 규칙 기반으로 자동 실행하려던 메커니즘입니다. 2026-12-22 기준 `ap-orchestrate.timer`는 중지(disabled/inactive)되었고 2026-12-25 삭제 예정이며, 현재 배포는 `ap-deliver.timer`와 머지 트레인이 직접 처리합니다.",
-    "example": "ap-orchestrate.timer 중지됨 (2026-12-25 삭제 예정)",
+    "meaning": "도메인 이벤트를 감시해 후속 액션을 규칙 기반으로 자동 실행하려던 메커니즘입니다. 2026-12-22 기준 `ap-orchestrate.timer`는 중지(disabled/inactive)되었고 2026-12-25 이후 삭제 예정이며, 현재 배포는 `ap-deliver.timer`와 머지 트레인이 직접 처리합니다.",
+    "example": "ap-orchestrate.timer 중지됨 (2026-12-25 이후 삭제 예정)",
     "related": [
       "Action Log",
       "systemd",
@@ -531,7 +531,7 @@
     "category": "에이전트 · CI/CD",
     "short": "대상 환경의 제약 조건을 먼저 검증한 뒤 통과한 빌드만 단계별로 승격하는 배포 계획 모델입니다.",
     "meaning": "배포 전에 환경별 제약 조건(Constraints)과 의존 버전을 먼저 평가하여 실행 가능한 계획(Plan)을 계산합니다. 제약 조건이 바뀌면 기존 계획을 폐기하고 새 계획을 세워 잘못된 승격을 차단합니다.",
-    "example": "머지 트레인 릴리스 빌드 -> ap-deliver.timer(10분 주기) SHA-256 역검증 및 몇 초 설치 (계획 조회: ap deliver plan)",
+    "example": "머지 트레인 릴리스 빌드 -> ap-deliver.timer(10분 주기) SHA-256 역검증 및 컴파일 없이 약 1분 설치 (설정 점검: ap deliver check < /etc/agent-platform/deliver.json)",
     "related": [
       "CI/CD",
       "SHA-256",

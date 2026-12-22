@@ -92,7 +92,7 @@
   {
     "from": "github-ci-deliver",
     "to": "ap-orchestrate",
-    "proto": "오케스트레이터 중지 (2026-12-25 삭제 예정)",
+    "proto": "오케스트레이터 중지 (2026-12-25 이후 삭제 예정)",
     "kind": "ci"
   },
   {
@@ -134,7 +134,7 @@
   {
     "from": "schema-freeze-guard",
     "to": "pg17-corpus-work",
-    "proto": "DDL 잠금 가드 (2026-12-21 해제됨)",
+    "proto": "DDL 잠금 가드 (2026-12-19 조기 해제됨)",
     "kind": "guard"
   },
   {
@@ -152,7 +152,7 @@
   {
     "from": "ap-watch-archive",
     "to": "ap-orchestrate",
-    "proto": "오케스트레이터 중지 (2026-12-25 삭제 예정)",
+    "proto": "오케스트레이터 중지 (2026-12-25 이후 삭제 예정)",
     "kind": "guard"
   },
   {
@@ -200,7 +200,7 @@
   {
     "from": "ont-action-log",
     "to": "ap-orchestrate",
-    "proto": "오케스트레이터 중지 (2026-12-25 삭제 예정)",
+    "proto": "오케스트레이터 중지 (2026-12-25 이후 삭제 예정)",
     "kind": "control"
   },
   {
