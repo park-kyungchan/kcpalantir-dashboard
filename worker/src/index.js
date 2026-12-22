@@ -15,6 +15,20 @@ const JWKS_TTL_MS = 5 * 60 * 1000;
 const JWKS_FORCE_REFRESH_COOLDOWN_MS = 15 * 1000;
 let jwksCache = { url: '', fetchedAt: 0, keys: [] };
 
+const ALERT_STATE_KEY = 'alert_state_v1';
+// The host pushes a snapshot every 5 minutes and the cron trigger looks every minute, so the owner is
+// told of a silent host within 10 minutes of its last snapshot.
+const HEARTBEAT_MAX_AGE_S = 9 * 60;
+// A class that opens again is told again only when its last opening message is an hour old.
+const ALERT_REOPEN_S = 60 * 60;
+const ALERT_CLASSES = {
+  host: '서버 응답 없음',
+  delivery: '배포 멈춤',
+  backup: '외부 백업 실패',
+  disk: '디스크 부족'
+};
+const ALERT_WORD_RE = /^[A-Za-z0-9._:-]{1,64}$/;
+
 const FORBIDDEN_RE =
   /(sk-ant-|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|tskey-[A-Za-z0-9_-]{10,}|KRW-\d+|₩\d+|\b(academy|education-dc-gang-a|student|dailyrecord|counseling|alimtalk)\b|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i;
 
@@ -380,7 +394,83 @@ async function handleIngest(request, env, hostname, nowSec) {
   return jsonResponse({ ok: true, snapshot_rev: check.parsed.snapshot_rev }, 200);
 }
 
+function alertWord(value) {
+  return typeof value === 'string' && ALERT_WORD_RE.test(value) ? value : '-';
+}
+
+function kstTime(sec) {
+  if (!Number.isInteger(sec)) return '-';
+  return `${new Date((sec + 9 * 3600) * 1000).toISOString().slice(0, 16).replace('T', ' ')} KST`;
+}
+
+// Per class the alert that is open now, or null when the class is clear. A class that is left out
+// cannot be judged from this snapshot, and keeps what the owner was last told.
+function judgeAlerts(snapshot, nowSec) {
+  if (!(nowSec - snapshot.snapshot_rev <= HEARTBEAT_MAX_AGE_S)) {
+    return { host: { unit: 'server', code: 'no_heartbeat' } };
+  }
+  if (!Array.isArray(snapshot.alerts)) {
+    return { host: { unit: 'ap-watch.service', code: 'no_watch_pass' } };
+  }
+  const judged = { host: null, delivery: null, backup: null, disk: null };
+  for (const a of snapshot.alerts) {
+    if (a && a.class !== 'host' && Object.hasOwn(judged, a.class) && !judged[a.class]) {
+      judged[a.class] = { unit: alertWord(a.unit), code: alertWord(a.code) };
+    }
+  }
+  return judged;
+}
+
+// One LINE push message. The retry key is drawn from the event, so an event that is sent again
+// (a lost answer, a state read from an old KV copy) reaches the phone once: LINE answers 409.
+async function sendLine(env, text, event) {
+  if (!env.LINE_CHANNEL_ACCESS_TOKEN || !env.LINE_TARGET_ID) return 'not_configured';
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(event)));
+  hash[6] = (hash[6] & 0x0f) | 0x40;
+  hash[8] = (hash[8] & 0x3f) | 0x80;
+  const hex = [...hash.slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  try {
+    const res = await fetch('https://api.line.me/v2/bot/message/push', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}`,
+        'Content-Type': 'application/json',
+        'X-Line-Retry-Key': hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')
+      },
+      body: JSON.stringify({ to: env.LINE_TARGET_ID, messages: [{ type: 'text', text }] }),
+      signal: AbortSignal.timeout(10000)
+    });
+    return res.ok || res.status === 409 ? 'sent' : `http_${res.status}`;
+  } catch {
+    return 'unreachable';
+  }
+}
+
+// Brings what the owner was told in line with the last snapshot. A message that is not sent leaves
+// the state as it was, so the next minute tries it again.
+async function tellAlerts(env, nowSec) {
+  const raw = await env.SNAPSHOT_KV.get(KV_SNAPSHOT_KEY);
+  const snapshot = raw ? JSON.parse(raw) : {};
+  const told = JSON.parse((await env.SNAPSHOT_KV.get(ALERT_STATE_KEY)) || '{}');
+  for (const [name, alert] of Object.entries(judgeAlerts(snapshot, nowSec))) {
+    const last = told[name] || { open: false, opened_at: 0 };
+    if (alert ? last.open || nowSec - last.opened_at < ALERT_REOPEN_S : !last.open) continue;
+    const next = alert ? { open: true, opened_at: nowSec, ...alert } : { ...last, open: false };
+    const head = alert ? '장애' : '복구';
+    const text = `[${head}] ${ALERT_CLASSES[name]} · ${next.unit} · ${next.code} · ${kstTime(snapshot.snapshot_rev)}`;
+    const result = await sendLine(env, text, `${name}:${next.open}:${last.opened_at}`);
+    console.log(JSON.stringify({ event: 'alert', class: name, open: next.open, result }));
+    if (result !== 'sent') continue;
+    told[name] = next;
+    await env.SNAPSHOT_KV.put(ALERT_STATE_KEY, JSON.stringify(told));
+  }
+}
+
 export default {
+  async scheduled(controller, env) {
+    await tellAlerts(env, Math.floor(controller.scheduledTime / 1000));
+  },
+
   async fetch(request, env) {
     const url = new URL(request.url);
     const hostname = url.hostname.toLowerCase();

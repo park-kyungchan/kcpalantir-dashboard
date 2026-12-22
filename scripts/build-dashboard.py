@@ -472,6 +472,14 @@ if (objGuard.includes('[object')) throw new Error('formatValue stringified objec
 // Explicit null -> 미측정 guard test (MF-10)
 const nullPct = B.formatValue(null, 'pct', 'null');
 if (nullPct !== '미측정') throw new Error('Expected 미측정 for null pct, got ' + nullPct);
+// A value the feed does not measure shows neither the fallback of the content nor a healthy status.
+for (const [fmt, fallback] of [['num', '22'], ['bool', 'true'], ['str', '2026-12-21T06:53:31Z']]) {
+  const shown = B.formatValue(null, fmt, fallback);
+  if (shown !== '미측정') throw new Error('Expected 미측정 for null ' + fmt + ', got ' + shown);
+}
+const pcNode = nodes.find(n => n.id === 'local-pc-workers');
+const pcStatus = B.evalStatus(pcNode, { host_health: { pc_online: null } }, sims[0]);
+if (pcStatus.label !== '미측정') throw new Error('Expected 미측정 for a null status path, got ' + pcStatus.label);
 console.log('GATES_5_6_OK:' + files.length + ':' + nodes.length);
 """
     all_files = [str(p) for p in [*js_paths, bundled_js_path]]
