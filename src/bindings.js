@@ -16,14 +16,15 @@
     return cur;
   }
 
+  // The schema holds a time or null there, and null says "not measured". A freeze that was measured and
+  // is not there is the zero time.
+  var NO_TIME = '1970-01-01T00:00:00Z';
+
   function formatValue(val, fmt, fallback) {
     var missing = val === undefined || val === null || val === '';
-    if (missing) {
-      if (fallback === 'null' || fallback === undefined) {
-        return fmt === 'pct' || fmt === 'num' ? '미측정' : '-';
-      }
-      return fallback;
-    }
+    // A value the feed did not send is never shown as one: a fallback in the content is no measurement.
+    if (missing) return fallback === '-' ? '-' : '미측정';
+    if (val === NO_TIME) return '없음';
     // MF-09: never stringify plain objects/arrays to "[object Object]"
     if (typeof val === 'object') {
       return '미측정';
@@ -82,6 +83,7 @@
         lhs = sim ? Boolean(sim[w.sim]) : false;
       } else if (w.path) {
         lhs = getPath(snap, w.path);
+        if (lhs === undefined || lhs === null) return { kind: 'warn', symbol: '◐', label: '미측정' };
       } else {
         continue;
       }

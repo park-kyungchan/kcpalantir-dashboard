@@ -10,6 +10,9 @@
 		}
 	],
 	"main": "src/index.js",
+	"triggers": {
+		"crons": ["* * * * *"]
+	},
 	"compatibility_date": "2026-12-19",
 	"observability": {
 		"enabled": true,

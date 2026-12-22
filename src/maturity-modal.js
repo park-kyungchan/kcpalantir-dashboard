@@ -84,8 +84,8 @@
         '<tbody>' +
           '<tr><td>tracked_sessions</td><td style="font-family:var(--font-mono);font-weight:700;">' + escHtml(fmtNum(sl.tracked_sessions || 0)) + '</td><td>PG17 object_agent_session 활성 등록 수</td></tr>' +
           '<tr><td>active_leads</td><td style="font-family:var(--font-mono);font-weight:700;">' + escHtml(fmtNum(sl.active_leads || 0)) + '</td><td>running 상태 Lead 세션</td></tr>' +
-          '<tr><td>idle_leads_with_work</td><td style="font-family:var(--font-mono);font-weight:700;">' + escHtml(fmtNum(sl.idle_leads_with_work || 0)) + '</td><td>미완료 대기 작업이 남아있는 유휴 Lead (0 정상)</td></tr>' +
-          '<tr><td>stalled_workers</td><td style="font-family:var(--font-mono);font-weight:700;">' + escHtml(fmtNum(sl.stalled_workers || 0)) + '</td><td>로그 무응답(&gt;180s) 정체 워커 (0 정상)</td></tr>' +
+          '<tr><td>idle_leads_with_work</td><td style="font-family:var(--font-mono);font-weight:700;">' + escHtml(fmtCountOrMissing(sl.idle_leads_with_work)) + '</td><td>미완료 대기 작업이 남아있는 유휴 Lead (0 정상)</td></tr>' +
+          '<tr><td>stalled_workers</td><td style="font-family:var(--font-mono);font-weight:700;">' + escHtml(fmtCountOrMissing(sl.stalled_workers)) + '</td><td>로그 무응답(&gt;180s) 정체 워커 (0 정상)</td></tr>' +
         '</tbody>' +
       '</table>' +
 

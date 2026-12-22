@@ -23,6 +23,9 @@ function signJwt(payload, priv = privateKey, kid = 'test-kid-1') {
 
 function makeEnv(overrides = {}) {
   const kv = new Map();
+  // Like KV: a second write of one key within a second is refused. A test may set clock.ms.
+  const clock = { ms: null };
+  const written = new Map();
   const assetCalls = [];
   const env = {
     INGEST_HMAC_SECRET: SECRET,
@@ -36,7 +39,12 @@ function makeEnv(overrides = {}) {
     __TEST_JWKS: [PUB_JWK],
     SNAPSHOT_KV: {
       get: async (k) => kv.get(k) ?? null,
-      put: async (k, v) => { kv.set(k, v); }
+      put: async (k, v) => {
+        const ms = clock.ms ?? Date.now();
+        if (written.has(k) && ms - written.get(k) < 1000) throw new Error('KV PUT failed: 429 Too Many Requests');
+        written.set(k, ms);
+        kv.set(k, v);
+      }
     },
     ASSETS: {
       fetch: async (req) => {
@@ -59,7 +67,7 @@ function makeEnv(overrides = {}) {
     },
     ...overrides
   };
-  return { env, kv, assetCalls };
+  return { env, kv, clock, assetCalls };
 }
 
 function signHmac(ts, body) {
@@ -343,7 +351,161 @@ async function run() {
     }
   });
 
-  const EXPECTED_TESTS = 10;
+  // 11-15. Alerts by LINE: the cron trigger against a fake LINE; no test reaches the network.
+  const T0 = 1797676800; // 2026-12-19 19:40 KST
+  const LINE = { LINE_CHANNEL_ACCESS_TOKEN: 'fake-line-token', LINE_TARGET_ID: 'fake-line-target' };
+  const alertBench = (secrets = LINE) => {
+    const { env: benchEnv, kv, clock } = makeEnv(secrets);
+    const bench = { env: benchEnv, kv, calls: [], logs: [], answer: 200, unread: [] };
+    bench.push = (minute, alerts = []) =>
+      kv.set('latest_snapshot_v1', JSON.stringify({ snapshot_rev: T0 + minute * 60, alerts }));
+    bench.tick = async (minute) => {
+      const before = bench.calls.length;
+      const [origFetch, origLog] = [globalThis.fetch, console.log];
+      globalThis.fetch = async (url, init) => {
+        bench.calls.push({ url, key: init.headers['X-Line-Retry-Key'], auth: init.headers.Authorization, ...JSON.parse(init.body) });
+        if (bench.answer === 'down') throw new Error('network down');
+        const res = new Response('{}', { status: bench.answer });
+        bench.unread.push(res);
+        return res;
+      };
+      console.log = (m) => bench.logs.push(String(m));
+      clock.ms = (T0 + minute * 60) * 1000;
+      try {
+        await worker.scheduled({ scheduledTime: (T0 + minute * 60) * 1000 }, benchEnv);
+      } finally {
+        [globalThis.fetch, console.log] = [origFetch, origLog];
+      }
+      return bench.calls.slice(before).map((c) => c.messages[0].text);
+    };
+    return bench;
+  };
+  const DISK = { class: 'disk', unit: 'filesystem', code: 'floor' };
+  const DELIVERY = { class: 'delivery', unit: 'ap-deliver.service', code: 'disk_low' };
+
+  await check('alert-silent-host-told-once-and-once-on-return', async () => {
+    const b = alertBench();
+    b.push(0);
+    assert.deepEqual(await b.tick(1), []);
+    assert.deepEqual(await b.tick(9), []);
+    assert.deepEqual(await b.tick(10), ['[장애] 서버 응답 없음 · server · no_heartbeat · 2026-12-19 19:40 KST']);
+    assert.deepEqual(await b.tick(11), []);
+    assert.deepEqual(await b.tick(200), []);
+    b.push(201);
+    assert.deepEqual(await b.tick(202), ['[복구] 서버 응답 없음 · server · no_heartbeat · 2026-12-19 23:01 KST']);
+    assert.deepEqual(await b.tick(203), []);
+    // A host that dies again soon after is told again at once, as a new event.
+    assert.equal((await b.tick(211)).length, 1);
+    b.push(212);
+    assert.equal((await b.tick(213)).length, 1);
+    assert.equal((await b.tick(222)).length, 1);
+    assert.equal(new Set(b.calls.map((c) => c.key)).size, 5);
+    assert.equal(b.calls[0].url, 'https://api.line.me/v2/bot/message/push');
+    assert.equal(b.calls[0].to, 'fake-line-target');
+    assert.equal(b.calls[0].auth, 'Bearer fake-line-token');
+    // A KV without any snapshot is silence too, and so is a snapshot without a pass of the watch.
+    assert.deepEqual(await alertBench().tick(0), ['[장애] 서버 응답 없음 · server · no_heartbeat · -']);
+    const blind = alertBench();
+    blind.push(0, null);
+    assert.deepEqual(await blind.tick(1), ['[장애] 서버 응답 없음 · ap-watch.service · no_watch_pass · 2026-12-19 19:40 KST']);
+    // A watch that comes and goes is told once an hour; a host that falls silent in that hour, at once.
+    blind.push(5, []);
+    assert.equal((await blind.tick(5)).length, 1);
+    blind.push(10, null);
+    assert.deepEqual(await blind.tick(10), []);
+    assert.match((await blind.tick(20)).join('|'), /^\[장애\] [^|]*no_heartbeat[^|]*$/);
+    blind.push(21, []);
+    assert.equal((await blind.tick(21)).length, 1);
+    blind.push(85, null);
+    assert.equal((await blind.tick(85)).length, 1);
+    // A feed from before the alerts (no member at all) raises nothing and still ends a silence.
+    const old = alertBench();
+    const oldPush = (minute) => old.kv.set('latest_snapshot_v1', JSON.stringify({ snapshot_rev: T0 + minute * 60 }));
+    oldPush(0);
+    assert.deepEqual(await old.tick(1), []);
+    assert.equal((await old.tick(10)).length, 1);
+    oldPush(11);
+    assert.match((await old.tick(11)).join('|'), /^\[복구\] [^|]*$/);
+  });
+
+  await check('alert-classes-open-close-and-one-opening-an-hour', async () => {
+    const b = alertBench();
+    b.push(0, [DELIVERY, { ...DELIVERY, code: 'other' }, DISK]);
+    assert.deepEqual(await b.tick(0), [
+      '[장애] 배포 멈춤 · ap-deliver.service · disk_low · 2026-12-19 19:40 KST',
+      '[장애] 디스크 부족 · filesystem · floor · 2026-12-19 19:40 KST'
+    ]);
+    b.push(5, [DELIVERY]);
+    assert.deepEqual(await b.tick(5), ['[복구] 디스크 부족 · filesystem · floor · 2026-12-19 19:45 KST']);
+    b.push(10, [DELIVERY, DISK]);
+    assert.deepEqual(await b.tick(10), []);
+    b.push(55, [DELIVERY, DISK]);
+    assert.deepEqual(await b.tick(59), []);
+    assert.deepEqual(await b.tick(60), ['[장애] 디스크 부족 · filesystem · floor · 2026-12-19 20:35 KST']);
+  });
+
+  await check('alert-silence-closes-no-other-class', async () => {
+    const b = alertBench();
+    b.push(0, [DELIVERY]);
+    assert.equal((await b.tick(0)).length, 1);
+    assert.match((await b.tick(10)).join('|'), /^\[장애\] 서버 응답 없음 [^|]*$/);
+    b.push(20, null);
+    assert.deepEqual(await b.tick(20), []);
+    b.push(25, []);
+    assert.deepEqual((await b.tick(25)).map((t) => t.slice(0, 4)), ['[복구]', '[복구]']);
+  });
+
+  await check('alert-not-sent-is-tried-again-with-the-same-key', async () => {
+    const b = alertBench();
+    b.push(0, [DISK]);
+    for (const [minute, answer] of [[0, 500], [1, 'down'], [2, 429], [3, 409], [4, 200]]) {
+      b.answer = answer;
+      await b.tick(minute);
+    }
+    // 409: LINE had accepted an earlier one, so the owner was told and minute 4 sends nothing.
+    assert.equal(b.calls.length, 4);
+    assert.equal(new Set(b.calls.map((c) => c.key)).size, 1);
+    assert.match(b.calls[0].key, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    b.push(5, []);
+    b.answer = 200;
+    await b.tick(5);
+    assert.notEqual(b.calls[4].key, b.calls[0].key);
+    assert.equal(b.logs.join('').includes('fake-line'), false);
+    assert.equal(b.unread.every((res) => res.bodyUsed), true);
+    // Without either secret KV is not touched, nothing is sent and nothing is logged.
+    for (const secrets of [{}, { LINE_CHANNEL_ACCESS_TOKEN: 'fake-line-token' }, { LINE_TARGET_ID: 'fake-line-target' }]) {
+      const bare = alertBench(secrets);
+      bare.env.SNAPSHOT_KV = { get: async () => assert.fail('KV read'), put: async () => assert.fail('KV write') };
+      assert.deepEqual(await bare.tick(0), []);
+      assert.deepEqual(bare.logs, []);
+    }
+    // An old KV copy sends an opening again; the closing message keeps one key from either copy.
+    const stale = alertBench();
+    stale.push(0, [DISK]);
+    await stale.tick(0);
+    const fresh = stale.kv.get('alert_state_v1');
+    stale.kv.delete('alert_state_v1');
+    await stale.tick(1);
+    stale.push(2, []);
+    await stale.tick(2);
+    stale.kv.set('alert_state_v1', fresh);
+    await stale.tick(3);
+    const keys = stale.calls.map((c) => c.key);
+    assert.deepEqual([keys.length, keys[1], keys[3]], [4, keys[0], keys[2]]);
+  });
+
+  await check('alert-text-holds-only-safe-words', async () => {
+    const b = alertBench();
+    b.push(0, [
+      null,
+      { class: 'constructor', unit: 'x', code: 'x' },
+      { class: 'host', unit: 'x', code: 'x' },
+      { class: 'backup', unit: 'a name with spaces', code: 'alice@example.com' }
+    ]);
+    assert.deepEqual(await b.tick(0), ['[장애] 외부 백업 실패 · - · - · 2026-12-19 19:40 KST']);
+  });
+
+  const EXPECTED_TESTS = 15;
   assert.equal(passed, EXPECTED_TESTS, `expected ${EXPECTED_TESTS} tests, ran ${passed}`);
   console.log(`WORKER_UNIT_TESTS_OK: ${passed}/${EXPECTED_TESTS} passed`);
 }

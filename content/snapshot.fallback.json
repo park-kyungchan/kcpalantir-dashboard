@@ -3,6 +3,7 @@
   "snapshot_rev": 1797676695,
   "generated_at": "2026-12-19T10:38:15Z",
   "freshness_sla_seconds": 60,
+  "alerts": null,
   "dashboard_target": {
     "domain": "kcpalantir.tech",
     "mode": "static-embedded",
