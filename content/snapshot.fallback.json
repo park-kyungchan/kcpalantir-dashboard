@@ -128,15 +128,13 @@
       "total": 148,
       "refused": 6,
       "req_reused": 0,
-      "record_check_run": 48,
       "elapsed_ms_populated": 0,
       "p95_ms": null
     },
     "action_log_6h": {
       "total": 1584,
       "refused": 16,
-      "req_reused": 0,
-      "record_check_run": 919
+      "req_reused": 0
     },
     "reviews_by_day": [
       {
@@ -180,7 +178,6 @@
       "review": 3425,
       "install": 734,
       "run": 5465,
-      "check_run": 20519,
       "finding": 880,
       "hold": 56
     },
@@ -277,7 +274,6 @@
   },
   "telemetry_blind_spots": {
     "action_log_elapsed_ms_pct": 0.0,
-    "record_check_run_share_6h_pct": 64.4,
     "batch_spend_untracked_pct": 92.2,
     "agy_tool_calls_counted_pct": 0.0
   }

@@ -193,6 +193,34 @@ def gate1_schema(
     errs = validate_against_schema(snapshot, schema)
     if errs:
         raise SystemExit("GATE 1 FAIL (snapshot schema):\n  " + "\n  ".join(errs[:20]))
+    # Validate snapshot variants: with dropped check_run fields, without them, and with an empty orchestrator.
+    with_check_run = json.loads(json.dumps(snapshot))
+    with_check_run["live_metrics"]["action_log_1h"].setdefault("record_check_run", 48)
+    with_check_run["live_metrics"]["action_log_6h"].setdefault("record_check_run", 919)
+    with_check_run["live_metrics"]["object_counts"].setdefault("check_run", 20519)
+    with_check_run["telemetry_blind_spots"].setdefault("record_check_run_share_6h_pct", 64.4)
+    without_check_run = json.loads(json.dumps(snapshot))
+    without_check_run["live_metrics"]["action_log_1h"].pop("record_check_run", None)
+    without_check_run["live_metrics"]["action_log_6h"].pop("record_check_run", None)
+    without_check_run["live_metrics"]["object_counts"].pop("check_run", None)
+    without_check_run["telemetry_blind_spots"].pop("record_check_run_share_6h_pct", None)
+    empty_orchestrator = json.loads(json.dumps(without_check_run))
+    empty_orchestrator["orchestrator"] = {
+        "rules_count": 0,
+        "rules_synced_rows": 0,
+        "sessions_count": 0,
+        "rules": [],
+    }
+    for variant_name, variant in [
+        ("with_check_run", with_check_run),
+        ("without_check_run", without_check_run),
+        ("empty_orchestrator", empty_orchestrator),
+    ]:
+        verrs = validate_against_schema(variant, schema)
+        if verrs:
+            raise SystemExit(
+                f"GATE 1 FAIL (snapshot variant {variant_name}):\n  " + "\n  ".join(verrs[:20])
+            )
     if not isinstance(nodes, list) or not nodes:
         raise SystemExit("GATE 1 FAIL: nodes.json must be a non-empty list")
     req_node_keys = {
@@ -488,6 +516,93 @@ for (const [value, label, shown] of [['1970-01-01T00:00:00Z', '잠금 없음', '
   const snap = { ontology_schema: { schema_freeze_until: value } };
   const got = B.evalStatus(freezeNode, snap, sims[0]).label + '|' + B.renderTemplate(freezeNode.liveMetric, snap);
   if (got !== label + '|잠금 종료: ' + shown) throw new Error('Freeze ' + value + ' shows ' + got);
+}
+// Snapshots with dropped check_run fields, without them, and with an empty orchestrator must all render cleanly.
+const droppedPaths = [
+  'live_metrics.action_log_1h.record_check_run',
+  'live_metrics.action_log_6h.record_check_run',
+  'live_metrics.object_counts.check_run',
+  'telemetry_blind_spots.record_check_run_share_6h_pct',
+];
+const nodeBlob = JSON.stringify(nodes);
+for (const dp of droppedPaths) {
+  if (nodeBlob.includes(dp)) throw new Error('nodes.json still binds dropped path ' + dp);
+}
+const withDropped = JSON.parse(JSON.stringify(snap));
+withDropped.live_metrics.action_log_1h.record_check_run = 48;
+withDropped.live_metrics.action_log_6h.record_check_run = 919;
+withDropped.live_metrics.object_counts.check_run = 20519;
+withDropped.telemetry_blind_spots.record_check_run_share_6h_pct = 64.4;
+const withoutDropped = JSON.parse(JSON.stringify(snap));
+delete withoutDropped.live_metrics.action_log_1h.record_check_run;
+delete withoutDropped.live_metrics.action_log_6h.record_check_run;
+delete withoutDropped.live_metrics.object_counts.check_run;
+delete withoutDropped.telemetry_blind_spots.record_check_run_share_6h_pct;
+const emptyOrch = JSON.parse(JSON.stringify(withoutDropped));
+emptyOrch.orchestrator = { rules_count: 0, rules_synced_rows: 0, sessions_count: 0, rules: [] };
+emptyOrch.snapshot_rev = (snap.snapshot_rev || 0) + 2;
+withoutDropped.snapshot_rev = (snap.snapshot_rev || 0) + 1;
+const variants = [['with_check_run', withDropped], ['without_check_run', withoutDropped], ['empty_orchestrator', emptyOrch]];
+const path = require('path');
+const srcDir = path.dirname(bindingsPath);
+const adapterCode = fs.readFileSync(path.join(srcDir, 'adapter.js'), 'utf8');
+const modalCode = fs.readFileSync(path.join(srcDir, 'maturity-modal.js'), 'utf8');
+const matBody = { innerHTML: '' };
+const docStub = {
+  hidden: false,
+  getElementById: (id) => (id === 'maturity-body' ? matBody : (id === 'lifecycle-arch-data' ? { textContent: JSON.stringify(withDropped) } : null)),
+};
+const mWin = {
+  KC: {
+    fmtNum: (n) => (typeof n === 'number' && isFinite(n) ? n.toLocaleString('en-US') : String(n)),
+    escHtml: (s) => String(s),
+  },
+  document: docStub,
+  location: { protocol: 'http:', hostname: 'localhost' },
+  console,
+  setTimeout: () => 0,
+  clearTimeout: () => {},
+  setInterval: () => 0,
+  clearInterval: () => {},
+};
+mWin.window = mWin;
+vm.runInNewContext(adapterCode, { window: mWin, document: docStub, console, Date, Set, Object, Math, JSON, isFinite, String });
+vm.runInNewContext(modalCode, { window: mWin, document: docStub });
+for (const [vName, vSnap] of variants) {
+  if (!mWin.KC_DASHBOARD_ADAPTER.applySnapshot(vSnap)) {
+    throw new Error('adapter rejected snapshot variant ' + vName);
+  }
+  mWin.KC.maturity.renderMaturityModal();
+  if (matBody.innerHTML.includes('record_check_run')) {
+    throw new Error('maturity modal still renders record_check_run for ' + vName);
+  }
+  if (!matBody.innerHTML.includes('action_log.elapsed_ms')) {
+    throw new Error('maturity modal missing elapsed_ms card for ' + vName);
+  }
+  for (const n of nodes) {
+    for (const field of ['name', 'shortTitle', 'role', 'liveMetric']) {
+      const out = B.renderTemplate(n[field], vSnap);
+      if (!out || out.includes('{{') || out.includes('[object Object]')) {
+        throw new Error('Bad template render (' + vName + ') on ' + n.id + '.' + field + ': ' + out);
+      }
+    }
+    for (const k of B.evalKpis(n, vSnap)) {
+      if (k.val.includes('{{') || k.val.includes('[object Object]')) {
+        throw new Error('Bad KPI (' + vName + ') on ' + n.id + ': ' + k.val);
+      }
+    }
+    const ev = B.evalEvidence(n, vSnap);
+    if (ev.measured.includes('{{') || ev.projected.includes('{{') || ev.measured.includes('[object Object]')) {
+      throw new Error('Bad evidence (' + vName + ') on ' + n.id);
+    }
+  }
+}
+const orchNode = nodes.find(n => n.id === 'ap-orchestrate');
+if (!B.renderTemplate(orchNode.shortTitle, emptyOrch).includes('0 Rules')) {
+  throw new Error('Expected 0 Rules on ap-orchestrate when orchestrator counts are 0');
+}
+if (B.evalStatus(orchNode, emptyOrch, sims[0]).kind !== 'warn') {
+  throw new Error('Expected warn status on ap-orchestrate when rules_synced_rows is 0');
 }
 console.log('GATES_5_6_OK:' + files.length + ':' + nodes.length);
 """

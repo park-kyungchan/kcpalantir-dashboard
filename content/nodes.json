@@ -583,7 +583,7 @@
     ],
     "evidence": {
       "measured": "work@{{ontology_schema.live_version|num|54}} 액션 {{ontology_schema.action_type_count|num|98}}개 중 {{ontology_schema.actions_with_criteria|num|91}}개 submission_criteria 보유, 최근 1h action_log {{live_metrics.action_log_1h.total|num|0}}건(거부 {{live_metrics.action_log_1h.refused|num|0}}건), 6h {{live_metrics.action_log_6h.total|num|0}}건",
-      "projected": "elapsed_ms 계측 및 record_check_run 비중 {{telemetry_blind_spots.record_check_run_share_6h_pct|pct|0}} 모니터링 지속"
+      "projected": "elapsed_ms 계측 모니터링 지속"
     },
     "cli": [
       {
@@ -766,7 +766,7 @@
       }
     ],
     "evidence": {
-      "measured": "누적 action_log {{data_architecture.core_tables.action_log|num|0}}건 · 6h record_check_run {{live_metrics.action_log_6h.record_check_run|num|0}}건 · 1h refused {{live_metrics.action_log_1h.refused|num|0}}건(PG 조회)",
+      "measured": "누적 action_log {{data_architecture.core_tables.action_log|num|0}}건 · 1h refused {{live_metrics.action_log_1h.refused|num|0}}건(PG 조회)",
       "projected": "참고: Palantir Automate의 자동 일시 정지 기능과 동일 정책이 ap-orchestrate에 활성화되었는지는 별도 검증 대상입니다."
     },
     "cli": [
@@ -975,7 +975,7 @@
     "name": "Local PC (ap-checks / ap-stages, 22 CPU)",
     "shortTitle": "Local PC · Offload",
     "role": "고속 빌드와 정적·단위 검사를 담당하는 오프로드 호스트입니다(pc_cpus/pc_online은 feed가 측정하지 않습니다).",
-    "liveMetric": "{{host_health.pc_cpus|num|22}} CPU · load1m {{host_health.pc_load_1m|num|null}} · check_run {{live_metrics.object_counts.check_run|num|0}}건(PG)",
+    "liveMetric": "{{host_health.pc_cpus|num|22}} CPU · load1m {{host_health.pc_load_1m|num|null}}",
     "statusRules": [
       {
         "when": {
@@ -1010,10 +1010,6 @@
         "val": "{{host_health.pc_cpus|num|22}} CPU"
       },
       {
-        "label": "누적 check_run(PG)",
-        "val": "{{live_metrics.object_counts.check_run|num|20519}}건"
-      },
-      {
         "label": "PC Load 1m",
         "val": "{{host_health.pc_load_1m|num|null}}"
       }
@@ -1041,7 +1037,7 @@
       }
     ],
     "evidence": {
-      "measured": "PC 온라인 {{host_health.pc_online|bool|true}}, 코어 {{host_health.pc_cpus|num|22}}개, PC Load 1m {{host_health.pc_load_1m|num|null}}, 누적 check_run {{live_metrics.object_counts.check_run|num|20519}}건(PG)",
+      "measured": "PC 온라인 {{host_health.pc_online|bool|true}}, 코어 {{host_health.pc_cpus|num|22}}개, PC Load 1m {{host_health.pc_load_1m|num|null}}",
       "projected": "Phase 3: 5-Constraint Apollo Solver 기반 PC 우선 배치 자동화"
     },
     "cli": [
