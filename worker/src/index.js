@@ -19,7 +19,8 @@ const ALERT_STATE_KEY = 'alert_state_v1';
 // The host pushes a snapshot every 5 minutes and the cron trigger looks every minute, so the owner is
 // told of a silent host within 10 minutes of its last snapshot.
 const HEARTBEAT_MAX_AGE_S = 9 * 60;
-// A class that opens again is told again only when its last opening message is an hour old.
+// A class that opens again is told again only when its last opening message is an hour old. The class
+// host has no such wait: each opening already takes nine minutes of silence.
 const ALERT_REOPEN_S = 60 * 60;
 const ALERT_CLASSES = {
   host: '서버 응답 없음',
@@ -454,7 +455,8 @@ async function tellAlerts(env, nowSec) {
   const told = JSON.parse((await env.SNAPSHOT_KV.get(ALERT_STATE_KEY)) || '{}');
   for (const [name, alert] of Object.entries(judgeAlerts(snapshot, nowSec))) {
     const last = told[name] || { open: false, opened_at: 0 };
-    if (alert ? last.open || nowSec - last.opened_at < ALERT_REOPEN_S : !last.open) continue;
+    const wait = name === 'host' ? 0 : ALERT_REOPEN_S;
+    if (alert ? last.open || nowSec - last.opened_at < wait : !last.open) continue;
     const next = alert ? { open: true, opened_at: nowSec, ...alert } : { ...last, open: false };
     const head = alert ? '장애' : '복구';
     const text = `[${head}] ${ALERT_CLASSES[name]} · ${next.unit} · ${next.code} · ${kstTime(snapshot.snapshot_rev)}`;

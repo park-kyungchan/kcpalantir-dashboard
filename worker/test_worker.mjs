@@ -383,6 +383,12 @@ async function run() {
     b.push(201);
     assert.deepEqual(await b.tick(202), ['[복구] 서버 응답 없음 · server · no_heartbeat · 2026-12-19 23:01 KST']);
     assert.deepEqual(await b.tick(203), []);
+    // A host that dies again soon after is told again at once, as a new event.
+    assert.equal((await b.tick(211)).length, 1);
+    b.push(212);
+    assert.equal((await b.tick(213)).length, 1);
+    assert.equal((await b.tick(222)).length, 1);
+    assert.equal(new Set(b.calls.map((c) => c.key)).size, 5);
     assert.equal(b.calls[0].url, 'https://api.line.me/v2/bot/message/push');
     assert.equal(b.calls[0].to, 'fake-line-target');
     assert.equal(b.calls[0].auth, 'Bearer fake-line-token');
