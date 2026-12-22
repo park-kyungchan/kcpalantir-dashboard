@@ -31,7 +31,7 @@
       </div>
       <span class="live-chip is-offline" id="hud-live-chip">
         <span class="live-dot" aria-hidden="true"></span>
-        <span id="hud-live-label">OFFLINE FALLBACK · work@54</span>
+        <span id="hud-live-label">OFFLINE FALLBACK · work@60</span>
       </span>
       <span class="meta-sep" aria-hidden="true"></span>
       <span class="meta-clock" id="hud-clock">BASELINE · --</span>
@@ -39,13 +39,13 @@
 
     <!-- Compact Ontology Maturity Sub-Strip (100% v1-bound, honest provenance) -->
     <div class="ontology-sub-strip" id="ontology-sub-strip" aria-label="Ontology 스키마 요약 지표">
-      <span class="oss-item"><span class="oss-k">Schema</span><strong id="ont-strip-schema">work@54</strong><span class="prov-tag pg">PG</span></span>
+      <span class="oss-item"><span class="oss-k">Schema</span><strong id="ont-strip-schema">work@60</strong><span class="prov-tag pg">PG</span></span>
       <span class="oss-sep" aria-hidden="true"></span>
-      <span class="oss-item"><span class="oss-k">Semantic</span><strong id="ont-strip-semantic">26 Obj · 63 Link · 19 View</strong><span class="prov-tag">기준</span></span>
+      <span class="oss-item"><span class="oss-k">Semantic</span><strong id="ont-strip-semantic">30 Obj · 63 Link · 19 View</strong><span class="prov-tag">기준</span></span>
       <span class="oss-sep" aria-hidden="true"></span>
-      <span class="oss-item"><span class="oss-k">Criteria</span><strong id="ont-strip-criteria">91/98 (92.9%)</strong><span class="prov-tag">기준</span></span>
+      <span class="oss-item"><span class="oss-k">Criteria</span><strong id="ont-strip-criteria">108/113 (95.6%)</strong><span class="prov-tag">기준</span></span>
       <span class="oss-sep" aria-hidden="true"></span>
-      <span class="oss-item"><span class="oss-k">SQL fn</span><strong id="ont-strip-fns">39</strong><span class="prov-tag">기준</span></span>
+      <span class="oss-item"><span class="oss-k">SQL fn</span><strong id="ont-strip-fns">56</strong><span class="prov-tag">기준</span></span>
       <span class="oss-sep" aria-hidden="true"></span>
       <span class="oss-item"><span class="oss-k">Owing Use</span><strong id="ont-strip-owing">0</strong><span class="prov-tag pg">PG</span></span>
       <span class="oss-sep" aria-hidden="true"></span>
@@ -157,8 +157,8 @@
       <button type="button" class="cap-btn" data-mode="S1" title="정상 다중 에이전트 파이프라인">S1</button>
       <button type="button" class="cap-btn" data-mode="S2" title="Fail-Closed 거부 및 자가 복구">S2</button>
       <button type="button" class="cap-btn" data-mode="S3" title="PC 오프라인 우회 및 권한 경계">S3</button>
-      <button type="button" class="cap-btn" data-mode="S4" title="PG17 리허설 · 컷오버 · 48h Freeze · 롤백">S4</button>
-      <button type="button" class="cap-btn" data-mode="S5" title="Automate 규칙 · 통합 텔레메트리 · 50% 할인 Batch">S5</button>
+      <button type="button" class="cap-btn" data-mode="S4" title="PG17 전환 이력 · DDL 잠금 해제 · 현재 백업 복구">S4</button>
+      <button type="button" class="cap-btn" data-mode="S5" title="오케스트레이터 중지 · 계측 사각지대 · 오프라인 배치 평가">S5</button>
       <button type="button" class="cap-btn" data-mode="S6" title="세션 로테이션 · ap-watch · ap-archive">S6</button>
       <button type="button" class="cap-btn cap-btn-onto" data-mode="S7" title="Ontology 의사결정-액션 순환">S7</button>
     </div>
@@ -209,8 +209,8 @@
         </button>
         <button type="button" class="chaos-item" id="sim-rb">
           <span>
-            <span class="chaos-item-title">◐ PG17 Rollback (48h Soak)</span>
-            <span class="chaos-item-sub">REPEATABLE READ SQLite 비상 복원 경로</span>
+            <span class="chaos-item-title">◐ PG17 전환 롤백 시뮬레이션 (이력)</span>
+            <span class="chaos-item-sub">2026-12-19 전환 당시 SQLite 복원 경로 (현재 제거 · PG17 백업 사용)</span>
           </span>
           <span class="chaos-pill" id="sim-rb-state">OFF</span>
         </button>
@@ -226,7 +226,7 @@
       <span class="m-live-dot" aria-hidden="true"></span>
       <span id="m-live-label">OFFLINE</span>
     </span>
-    <button type="button" class="m-telemetry-pill" id="m-telemetry-pill" aria-label="Ontology 요약 탭으로 이동">work@54 · PC 22t</button>
+    <button type="button" class="m-telemetry-pill" id="m-telemetry-pill" aria-label="Ontology 요약 탭으로 이동">work@60 · PC 22t</button>
     <div class="m-topbar-actions">
       <button type="button" class="m-icon-btn" id="m-btn-search" aria-label="용어 검색 열기">
         <span aria-hidden="true">⌕</span>
@@ -371,8 +371,8 @@
     <ul>
       <li><strong>L4 제어·포털·배포 (5노드):</strong> <code>kcpalantir.tech</code> (Cloudflare Access Zero Trust · Google IdP PKCE · DNSSEC), Session A (Forest Keeper), Session B (Exec Lead), <code>sql_route_model</code>, GitHub CI 및 Apollo 배포.</li>
       <li><strong>L3 Ontology·의사결정 엔진 (5노드):</strong> Semantic Layer (<code>work@N</code>), <code>work-criteria</code> (Submission Criteria G1), SQL fn &amp; Telemetry (Counter KPI / Blind Spot), Action Log (Automate / Apollo Loop), Corpus SSoT.</li>
-      <li><strong>L2 실행·검증·Data Diode (6노드):</strong> VPS 제어 호스트 (<code>srv1873899</code>), Local PC (22t 기준값), <code>ap-door</code> (<code>SO_PEERCRED</code> &amp; Tailnet Lock), <code>ap-orchestrate</code> (Automate 규칙), <code>ap-watch</code> / <code>ap-archive</code>, Data Diode 단방향 Push.</li>
-      <li><strong>L1 저장·잠금·Cold Offload (5노드):</strong> PostgreSQL 17 (<code>corpus.work</code>), 48h <code>schema-freeze.json</code> DDL 잠금, <code>work.sqlite</code> 비상 롤백 대기, PG17 15m 덤프, Google Drive 30 TiB 암호화 Cold Offload (실사용량 미측정).</li>
+      <li><strong>L2 실행·검증·Data Diode (6노드):</strong> VPS 제어 호스트 (<code>srv1873899</code>), Local PC (22t 기준값), <code>ap-door.service</code> (2026-12-22 기준 중지 · 스테이지별 문 유지), <code>ap-orchestrate</code> (2026-12-22 기준 중지 · 2026-12-25 이후 삭제 예정), <code>ap-watch</code> / <code>ap-archive</code>, Data Diode 단방향 Push.</li>
+      <li><strong>L1 저장·잠금·Cold Offload (5노드):</strong> PostgreSQL 17 (<code>corpus.work</code>), <code>schema-freeze.json</code> DDL 잠금 (2026-12-19 조기 해제), <code>work.sqlite</code> 전환 전 이력 (2026-12-22 기준 제거 · PG17 백업 사용), PG17 15m 덤프 및 매시간 GPG 외부 백업, Google Drive 30 TiB 암호화 Cold Offload (실사용량 미측정).</li>
     </ul>
     <p>kcpalantir.tech · 읽기 전용 4계층 아키텍처 시각화</p>
   </div>

@@ -189,10 +189,40 @@ def gate1_schema(
     glossary: dict[str, dict],
     scenarios: dict[str, dict],
     metaphors: dict[str, Any],
+    template_html: str = "",
+    mobile_js: str = "",
 ) -> None:
     errs = validate_against_schema(snapshot, schema)
     if errs:
         raise SystemExit("GATE 1 FAIL (snapshot schema):\n  " + "\n  ".join(errs[:20]))
+    # Validate snapshot variants: with dropped check_run fields, without them, and with an empty orchestrator.
+    with_check_run = json.loads(json.dumps(snapshot))
+    with_check_run["live_metrics"]["action_log_1h"].setdefault("record_check_run", 48)
+    with_check_run["live_metrics"]["action_log_6h"].setdefault("record_check_run", 919)
+    with_check_run["live_metrics"]["object_counts"].setdefault("check_run", 20519)
+    with_check_run["telemetry_blind_spots"].setdefault("record_check_run_share_6h_pct", 64.4)
+    without_check_run = json.loads(json.dumps(snapshot))
+    without_check_run["live_metrics"]["action_log_1h"].pop("record_check_run", None)
+    without_check_run["live_metrics"]["action_log_6h"].pop("record_check_run", None)
+    without_check_run["live_metrics"]["object_counts"].pop("check_run", None)
+    without_check_run["telemetry_blind_spots"].pop("record_check_run_share_6h_pct", None)
+    empty_orchestrator = json.loads(json.dumps(without_check_run))
+    empty_orchestrator["orchestrator"] = {
+        "rules_count": 0,
+        "rules_synced_rows": 0,
+        "sessions_count": 0,
+        "rules": [],
+    }
+    for variant_name, variant in [
+        ("with_check_run", with_check_run),
+        ("without_check_run", without_check_run),
+        ("empty_orchestrator", empty_orchestrator),
+    ]:
+        verrs = validate_against_schema(variant, schema)
+        if verrs:
+            raise SystemExit(
+                f"GATE 1 FAIL (snapshot variant {variant_name}):\n  " + "\n  ".join(verrs[:20])
+            )
     if not isinstance(nodes, list) or not nodes:
         raise SystemExit("GATE 1 FAIL: nodes.json must be a non-empty list")
     req_node_keys = {
@@ -223,6 +253,62 @@ def gate1_schema(
             raise SystemExit(f"GATE 1 FAIL: scenarios[{sc_id!r}] invalid shape")
     if not isinstance(metaphors.get("patterns"), list) or not metaphors["patterns"]:
         raise SystemExit("GATE 1 FAIL: banned-metaphors.json missing patterns")
+    # Guard against stale prose or metrics claiming check runs / CI logs are stored in the Ontology.
+    retired_token_re = re.compile(r"\b(?:check_run|record_check_run|sql_ci_flow|checks_by_host)\b")
+    retired_store_claim_re = re.compile(
+        r"(?:체크\s*(?:로그|결과|런)|CI\s*실행)[^.\n]{0,40}(?:PG17|Ontology)(?:\s*저장소)?[에의로]?\s*[^.\n]{0,15}"
+        r"(?:저장|기록|복사)(?!소|되지|하지|안|\s*않)"
+        r"|(?:PG17|Ontology)(?:\s*저장소)?[에의로]?\s*[^.\n]{0,25}(?:체크\s*(?:로그|결과|런)|CI\s*실행)[^.\n]{0,15}"
+        r"(?:저장|기록|복사)(?!소|되지|하지|안|\s*않)"
+    )
+    for label, payload in [
+        ("nodes.json", nodes),
+        ("edges.json", edges),
+        ("glossary.json", glossary),
+        ("scenarios.json", scenarios),
+        ("snapshot.fallback.json", snapshot),
+    ]:
+        blob = json.dumps(payload, ensure_ascii=False)
+        m = retired_token_re.search(blob)
+        if m:
+            raise SystemExit(f"GATE 1 FAIL ({label}): retired check-run reference {m.group(0)!r}")
+        cm = retired_store_claim_re.search(blob)
+        if cm:
+            raise SystemExit(
+                f"GATE 1 FAIL ({label}): stale check-run persistence claim {cm.group(0)!r}"
+            )
+    # Guard against other retired platform claims returning to authored prose (snapshot.fallback.json is dated 2026-12-19).
+    retired_prose_checks = [
+        ("retired-cutover-tool", re.compile(r"\bap-store-cutover\b")),
+        ("retired-deliver-rule", re.compile(r"\bdeliver-run-on-merge\b")),
+        ("stale-feed-interval", re.compile(r"15~30초")),
+        ("stale-dump-time", re.compile(r"03:40:00 UTC")),
+        ("stale-schema-v54", re.compile(r"\bwork@54\b")),
+        ("empty-backticks", re.compile(r"``")),
+        ("stale-freeze-lifted-1221", re.compile(r"2026-12-21\s*(?:잠금\s*)?해제|2026-12-21T06:53:31Z까지\s*유지")),
+        ("broken-systemctl-two-verbs", re.compile(r"systemctl\s+is-enabled\s+is-active")),
+        ("stale-install-seconds", re.compile(r"몇\s*초\s*(?:만에|안에)\s*설치|몇\s*초\s*설치")),
+        ("stale-sqlite-live-standby", re.compile(r"비상\s*롤백\s*대기|48h\s*Soak\)|48h\s*(?:<code>)?schema-freeze\.json(?:</code>)?\s*DDL\s*잠금")),
+        ("retired-ap-deliver-plan-bare", re.compile(r'"cmd"\s*:\s*"ap deliver plan"')),
+        ("retired-ont-view", re.compile(r'"cmd"\s*:\s*"ont view\b')),
+    ]
+    prose_targets: list[tuple[str, str]] = [
+        ("nodes.json", json.dumps(nodes, ensure_ascii=False)),
+        ("edges.json", json.dumps(edges, ensure_ascii=False)),
+        ("glossary.json", json.dumps(glossary, ensure_ascii=False)),
+        ("scenarios.json", json.dumps(scenarios, ensure_ascii=False)),
+    ]
+    if template_html:
+        prose_targets.append(("src/index.template.html", template_html))
+    if mobile_js:
+        prose_targets.append(("src/mobile.js", mobile_js))
+    for label, blob in prose_targets:
+        for check_name, rx in retired_prose_checks:
+            rm = rx.search(blob)
+            if rm:
+                raise SystemExit(
+                    f"GATE 1 FAIL ({label}): retired claim ({check_name}) {rm.group(0)!r}"
+                )
 
 
 def gate2_integrity(
@@ -489,6 +575,93 @@ for (const [value, label, shown] of [['1970-01-01T00:00:00Z', '잠금 없음', '
   const got = B.evalStatus(freezeNode, snap, sims[0]).label + '|' + B.renderTemplate(freezeNode.liveMetric, snap);
   if (got !== label + '|잠금 종료: ' + shown) throw new Error('Freeze ' + value + ' shows ' + got);
 }
+// Snapshots with dropped check_run fields, without them, and with an empty orchestrator must all render cleanly.
+const droppedPaths = [
+  'live_metrics.action_log_1h.record_check_run',
+  'live_metrics.action_log_6h.record_check_run',
+  'live_metrics.object_counts.check_run',
+  'telemetry_blind_spots.record_check_run_share_6h_pct',
+];
+const nodeBlob = JSON.stringify(nodes);
+for (const dp of droppedPaths) {
+  if (nodeBlob.includes(dp)) throw new Error('nodes.json still binds dropped path ' + dp);
+}
+const withDropped = JSON.parse(JSON.stringify(snap));
+withDropped.live_metrics.action_log_1h.record_check_run = 48;
+withDropped.live_metrics.action_log_6h.record_check_run = 919;
+withDropped.live_metrics.object_counts.check_run = 20519;
+withDropped.telemetry_blind_spots.record_check_run_share_6h_pct = 64.4;
+const withoutDropped = JSON.parse(JSON.stringify(snap));
+delete withoutDropped.live_metrics.action_log_1h.record_check_run;
+delete withoutDropped.live_metrics.action_log_6h.record_check_run;
+delete withoutDropped.live_metrics.object_counts.check_run;
+delete withoutDropped.telemetry_blind_spots.record_check_run_share_6h_pct;
+const emptyOrch = JSON.parse(JSON.stringify(withoutDropped));
+emptyOrch.orchestrator = { rules_count: 0, rules_synced_rows: 0, sessions_count: 0, rules: [] };
+emptyOrch.snapshot_rev = (snap.snapshot_rev || 0) + 2;
+withoutDropped.snapshot_rev = (snap.snapshot_rev || 0) + 1;
+const variants = [['with_check_run', withDropped], ['without_check_run', withoutDropped], ['empty_orchestrator', emptyOrch]];
+const path = require('path');
+const srcDir = path.dirname(bindingsPath);
+const adapterCode = fs.readFileSync(path.join(srcDir, 'adapter.js'), 'utf8');
+const modalCode = fs.readFileSync(path.join(srcDir, 'maturity-modal.js'), 'utf8');
+const matBody = { innerHTML: '' };
+const docStub = {
+  hidden: false,
+  getElementById: (id) => (id === 'maturity-body' ? matBody : (id === 'lifecycle-arch-data' ? { textContent: JSON.stringify(withDropped) } : null)),
+};
+const mWin = {
+  KC: {
+    fmtNum: (n) => (typeof n === 'number' && isFinite(n) ? n.toLocaleString('en-US') : String(n)),
+    escHtml: (s) => String(s),
+  },
+  document: docStub,
+  location: { protocol: 'http:', hostname: 'localhost' },
+  console,
+  setTimeout: () => 0,
+  clearTimeout: () => {},
+  setInterval: () => 0,
+  clearInterval: () => {},
+};
+mWin.window = mWin;
+vm.runInNewContext(adapterCode, { window: mWin, document: docStub, console, Date, Set, Object, Math, JSON, isFinite, String });
+vm.runInNewContext(modalCode, { window: mWin, document: docStub });
+for (const [vName, vSnap] of variants) {
+  if (!mWin.KC_DASHBOARD_ADAPTER.applySnapshot(vSnap)) {
+    throw new Error('adapter rejected snapshot variant ' + vName);
+  }
+  mWin.KC.maturity.renderMaturityModal();
+  if (matBody.innerHTML.includes('record_check_run')) {
+    throw new Error('maturity modal still renders record_check_run for ' + vName);
+  }
+  if (!matBody.innerHTML.includes('action_log.elapsed_ms')) {
+    throw new Error('maturity modal missing elapsed_ms card for ' + vName);
+  }
+  for (const n of nodes) {
+    for (const field of ['name', 'shortTitle', 'role', 'liveMetric']) {
+      const out = B.renderTemplate(n[field], vSnap);
+      if (!out || out.includes('{{') || out.includes('[object Object]')) {
+        throw new Error('Bad template render (' + vName + ') on ' + n.id + '.' + field + ': ' + out);
+      }
+    }
+    for (const k of B.evalKpis(n, vSnap)) {
+      if (k.val.includes('{{') || k.val.includes('[object Object]')) {
+        throw new Error('Bad KPI (' + vName + ') on ' + n.id + ': ' + k.val);
+      }
+    }
+    const ev = B.evalEvidence(n, vSnap);
+    if (ev.measured.includes('{{') || ev.projected.includes('{{') || ev.measured.includes('[object Object]')) {
+      throw new Error('Bad evidence (' + vName + ') on ' + n.id);
+    }
+  }
+}
+const orchNode = nodes.find(n => n.id === 'ap-orchestrate');
+if (!B.renderTemplate(orchNode.shortTitle, emptyOrch).includes('0 Rules')) {
+  throw new Error('Expected 0 Rules on ap-orchestrate when orchestrator counts are 0');
+}
+if (B.evalStatus(orchNode, emptyOrch, sims[0]).kind !== 'warn') {
+  throw new Error('Expected warn status on ap-orchestrate when rules_synced_rows is 0');
+}
 console.log('GATES_5_6_OK:' + files.length + ':' + nodes.length);
 """
     all_files = [str(p) for p in [*js_paths, bundled_js_path]]
@@ -577,7 +750,7 @@ def main() -> int:
     mobile_js_text = (SRC_DIR / "mobile.js").read_text(encoding="utf-8")
 
     # Gates 1-4 before writing dist
-    gate1_schema(snapshot, schema, nodes, edges, glossary, scenarios, metaphors)
+    gate1_schema(snapshot, schema, nodes, edges, glossary, scenarios, metaphors, tpl, mobile_js_text)
     gate2_integrity(nodes, edges, glossary, scenarios)
     bindings_checked = gate3_bindings(nodes, schema)
     gate4_safety(nodes, glossary, scenarios, metaphors, offline_html, bundled_js, css, mobile_js_text, tpl)

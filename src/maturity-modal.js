@@ -120,10 +120,6 @@
           '<p>액션 지연 시간 계측 비율(0%에 가까울수록 병목 가시성 부족).</p>' +
         '</div>' +
         '<div class="blind-card">' +
-          '<h4>record_check_run 6h 점유율: ' + escHtml(fmtPct(bs.record_check_run_share_6h_pct)) + '</h4>' +
-          '<p>고빈도 체크 로그가 의사결정 감사 로그를 점유하는 비중.</p>' +
-        '</div>' +
-        '<div class="blind-card">' +
           '<h4>Batch 비용 미계측 비율: ' + escHtml(fmtPct(bs.batch_spend_untracked_pct)) + '</h4>' +
           '<p>금액 문자열은 PG17 함수 단계에서 차단되며 비율(%)만 노출.</p>' +
         '</div>' +

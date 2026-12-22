@@ -693,7 +693,7 @@
     var simCards = [
       { key: 'pcOffline', title: 'PC Offline (pc_unreachable)', desc: 'Local PC 단절 시 GitHub CI 우회 경로 표시', on: state.sim.pcOffline, cls: 'is-err' },
       { key: 'g1Attack', title: 'G1 Refusal (submission_criteria)', desc: '자체 리뷰·고아 리뷰 거부 동작 표시', on: state.sim.g1Attack, cls: 'is-err' },
-      { key: 'rollbackDrill', title: 'PG17 Rollback (48h Soak)', desc: 'REPEATABLE READ SQLite 비상 복원 경로 표시', on: state.sim.rollbackDrill, cls: 'is-warn' }
+      { key: 'rollbackDrill', title: 'PG17 전환 롤백 시뮬레이션 (이력)', desc: '2026-12-19 전환 당시 SQLite 복원 경로 (현재 제거 · PG17 백업 사용)', on: state.sim.rollbackDrill, cls: 'is-warn' }
     ];
 
     root.innerHTML = '' +
