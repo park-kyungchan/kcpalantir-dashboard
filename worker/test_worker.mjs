@@ -23,6 +23,9 @@ function signJwt(payload, priv = privateKey, kid = 'test-kid-1') {
 
 function makeEnv(overrides = {}) {
   const kv = new Map();
+  // Like KV: a second write of one key within a second is refused. A test may set clock.ms.
+  const clock = { ms: null };
+  const written = new Map();
   const assetCalls = [];
   const env = {
     INGEST_HMAC_SECRET: SECRET,
@@ -36,7 +39,12 @@ function makeEnv(overrides = {}) {
     __TEST_JWKS: [PUB_JWK],
     SNAPSHOT_KV: {
       get: async (k) => kv.get(k) ?? null,
-      put: async (k, v) => { kv.set(k, v); }
+      put: async (k, v) => {
+        const ms = clock.ms ?? Date.now();
+        if (written.has(k) && ms - written.get(k) < 1000) throw new Error('KV PUT failed: 429 Too Many Requests');
+        written.set(k, ms);
+        kv.set(k, v);
+      }
     },
     ASSETS: {
       fetch: async (req) => {
@@ -59,7 +67,7 @@ function makeEnv(overrides = {}) {
     },
     ...overrides
   };
-  return { env, kv, assetCalls };
+  return { env, kv, clock, assetCalls };
 }
 
 function signHmac(ts, body) {
@@ -347,8 +355,8 @@ async function run() {
   const T0 = 1797676800; // 2026-12-19 19:40 KST
   const LINE = { LINE_CHANNEL_ACCESS_TOKEN: 'fake-line-token', LINE_TARGET_ID: 'fake-line-target' };
   const alertBench = (secrets = LINE) => {
-    const { env: benchEnv, kv } = makeEnv(secrets);
-    const bench = { kv, calls: [], logs: [], answer: 200 };
+    const { env: benchEnv, kv, clock } = makeEnv(secrets);
+    const bench = { env: benchEnv, kv, calls: [], logs: [], answer: 200, unread: [] };
     bench.push = (minute, alerts = []) =>
       kv.set('latest_snapshot_v1', JSON.stringify({ snapshot_rev: T0 + minute * 60, alerts }));
     bench.tick = async (minute) => {
@@ -357,9 +365,12 @@ async function run() {
       globalThis.fetch = async (url, init) => {
         bench.calls.push({ url, key: init.headers['X-Line-Retry-Key'], auth: init.headers.Authorization, ...JSON.parse(init.body) });
         if (bench.answer === 'down') throw new Error('network down');
-        return new Response('{}', { status: bench.answer });
+        const res = new Response('{}', { status: bench.answer });
+        bench.unread.push(res);
+        return res;
       };
       console.log = (m) => bench.logs.push(String(m));
+      clock.ms = (T0 + minute * 60) * 1000;
       try {
         await worker.scheduled({ scheduledTime: (T0 + minute * 60) * 1000 }, benchEnv);
       } finally {
@@ -397,6 +408,24 @@ async function run() {
     const blind = alertBench();
     blind.push(0, null);
     assert.deepEqual(await blind.tick(1), ['[장애] 서버 응답 없음 · ap-watch.service · no_watch_pass · 2026-12-19 19:40 KST']);
+    // A watch that comes and goes is told once an hour; a host that falls silent in that hour, at once.
+    blind.push(5, []);
+    assert.equal((await blind.tick(5)).length, 1);
+    blind.push(10, null);
+    assert.deepEqual(await blind.tick(10), []);
+    assert.match((await blind.tick(20)).join('|'), /^\[장애\] [^|]*no_heartbeat[^|]*$/);
+    blind.push(21, []);
+    assert.equal((await blind.tick(21)).length, 1);
+    blind.push(85, null);
+    assert.equal((await blind.tick(85)).length, 1);
+    // A feed from before the alerts (no member at all) raises nothing and still ends a silence.
+    const old = alertBench();
+    const oldPush = (minute) => old.kv.set('latest_snapshot_v1', JSON.stringify({ snapshot_rev: T0 + minute * 60 }));
+    oldPush(0);
+    assert.deepEqual(await old.tick(1), []);
+    assert.equal((await old.tick(10)).length, 1);
+    oldPush(11);
+    assert.match((await old.tick(11)).join('|'), /^\[복구\] [^|]*$/);
   });
 
   await check('alert-classes-open-close-and-one-opening-an-hour', async () => {
@@ -442,11 +471,27 @@ async function run() {
     await b.tick(5);
     assert.notEqual(b.calls[4].key, b.calls[0].key);
     assert.equal(b.logs.join('').includes('fake-line'), false);
-    // Without the secrets nothing is sent and nothing counts as told.
-    const bare = alertBench({});
-    bare.push(0, [DISK]);
-    assert.deepEqual(await bare.tick(0), []);
-    assert.equal(bare.kv.has('alert_state_v1'), false);
+    assert.equal(b.unread.every((res) => res.bodyUsed), true);
+    // Without either secret KV is not touched, nothing is sent and nothing is logged.
+    for (const secrets of [{}, { LINE_CHANNEL_ACCESS_TOKEN: 'fake-line-token' }, { LINE_TARGET_ID: 'fake-line-target' }]) {
+      const bare = alertBench(secrets);
+      bare.env.SNAPSHOT_KV = { get: async () => assert.fail('KV read'), put: async () => assert.fail('KV write') };
+      assert.deepEqual(await bare.tick(0), []);
+      assert.deepEqual(bare.logs, []);
+    }
+    // An old KV copy sends an opening again; the closing message keeps one key from either copy.
+    const stale = alertBench();
+    stale.push(0, [DISK]);
+    await stale.tick(0);
+    const fresh = stale.kv.get('alert_state_v1');
+    stale.kv.delete('alert_state_v1');
+    await stale.tick(1);
+    stale.push(2, []);
+    await stale.tick(2);
+    stale.kv.set('alert_state_v1', fresh);
+    await stale.tick(3);
+    const keys = stale.calls.map((c) => c.key);
+    assert.deepEqual([keys.length, keys[1], keys[3]], [4, keys[0], keys[2]]);
   });
 
   await check('alert-text-holds-only-safe-words', async () => {

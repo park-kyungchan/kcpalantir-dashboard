@@ -480,6 +480,15 @@ for (const [fmt, fallback] of [['num', '22'], ['bool', 'true'], ['str', '2026-12
 const pcNode = nodes.find(n => n.id === 'local-pc-workers');
 const pcStatus = B.evalStatus(pcNode, { host_health: { pc_online: null } }, sims[0]);
 if (pcStatus.label !== '미측정') throw new Error('Expected 미측정 for a null status path, got ' + pcStatus.label);
+// "No freeze" and "not measured" are two values, both valid under the schema.
+const freezeNode = nodes.find(n => n.id === 'schema-freeze-guard');
+const freezeRe = new RegExp(JSON.parse(fs.readFileSync('schemas/lifecycle-arch-snapshot-v1.schema.json', 'utf8')).properties.ontology_schema.properties.schema_freeze_until.pattern);
+if (!freezeRe.test('1970-01-01T00:00:00Z')) throw new Error('The schema refuses the no-freeze value');
+for (const [value, label, shown] of [['1970-01-01T00:00:00Z', '잠금 없음', '없음'], [null, '미측정', '미측정']]) {
+  const snap = { ontology_schema: { schema_freeze_until: value } };
+  const got = B.evalStatus(freezeNode, snap, sims[0]).label + '|' + B.renderTemplate(freezeNode.liveMetric, snap);
+  if (got !== label + '|잠금 종료: ' + shown) throw new Error('Freeze ' + value + ' shows ' + got);
+}
 console.log('GATES_5_6_OK:' + files.length + ':' + nodes.length);
 """
     all_files = [str(p) for p in [*js_paths, bundled_js_path]]

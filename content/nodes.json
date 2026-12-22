@@ -1434,13 +1434,13 @@
     "name": "schema-freeze.json (48h DDL Lock)",
     "shortTitle": "schema-freeze · 48h DDL Lock",
     "role": "컷오버 직후 work@{{ontology_schema.live_version|num|54}} DDL 변경을 잠가 안정화 기간을 보장합니다.",
-    "liveMetric": "잠금 종료: {{ontology_schema.schema_freeze_until|iso|-}}",
+    "liveMetric": "잠금 종료: {{ontology_schema.schema_freeze_until|iso|null}}",
     "statusRules": [
       {
         "when": {
           "path": "ontology_schema.schema_freeze_until",
           "op": "eq",
-          "value": ""
+          "value": "1970-01-01T00:00:00Z"
         },
         "kind": "ok",
         "symbol": "✔",
