@@ -19,9 +19,11 @@ const ALERT_STATE_KEY = 'alert_state_v1';
 // The host pushes a snapshot every 5 minutes and the cron trigger looks every minute, so the owner is
 // told of a silent host within 10 minutes of its last snapshot.
 const HEARTBEAT_MAX_AGE_S = 9 * 60;
-// A class that opens again is told again only when its last opening message is an hour old. A silent
-// host (no_heartbeat) has no such wait: each opening already takes nine minutes of silence.
+// Codes that come and go within an hour count as one incident; an open code repeats once a day.
+// A silent host (no_heartbeat) has no reopen wait: each opening already takes nine minutes of
+// silence.
 const ALERT_REOPEN_S = 60 * 60;
+const ALERT_REPEAT_S = 24 * 60 * 60;
 const ALERT_CLASSES = {
   host: '서버 응답 없음',
   delivery: '배포 멈춤',
@@ -404,21 +406,83 @@ function kstTime(sec) {
   return `${new Date((sec + 9 * 3600) * 1000).toISOString().slice(0, 16).replace('T', ' ')} KST`;
 }
 
-// Per class the alert that is open now, or null when the class is clear. A class that is left out
+// Normalizes saved alert state for one class from either the per-incident-and-code format
+// ({ open, opened_at, after, unit, code, codes }) or the legacy per-class format
+// ({ open, opened_at, after, unit, code }).
+function readClassState(raw) {
+  const cls = { open: false, opened_at: 0, after: 0, unit: '-', code: '-', codes: new Map() };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return cls;
+  const hasCodes = raw.codes && typeof raw.codes === 'object' && !Array.isArray(raw.codes);
+  const source = hasCodes
+    ? Object.entries(raw.codes)
+    : typeof raw.open === 'boolean'
+      ? [[alertWord(raw.code), raw]]
+      : [];
+  for (const [rawCode, entry] of source) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const code = alertWord(entry.code ?? rawCode);
+    const openedAt = Number.isFinite(entry.opened_at) ? entry.opened_at : 0;
+    const sentAt = Number.isFinite(entry.sent_at) ? entry.sent_at : openedAt;
+    cls.codes.set(code, {
+      open: entry.open === true,
+      opened_at: openedAt,
+      sent_at: sentAt,
+      repeats: Number.isInteger(entry.repeats) && entry.repeats >= 0 ? entry.repeats : 0,
+      unit: alertWord(entry.unit),
+      code
+    });
+  }
+  if (typeof raw.open === 'boolean') {
+    cls.open = raw.open;
+    cls.opened_at = Number.isFinite(raw.opened_at) ? raw.opened_at : 0;
+    cls.after = Number.isFinite(raw.after) ? raw.after : 0;
+    cls.unit = alertWord(raw.unit);
+    cls.code = alertWord(raw.code);
+  } else {
+    const firstOpen = [...cls.codes.values()].find((e) => e.open);
+    if (firstOpen) {
+      cls.open = true;
+      cls.opened_at = firstOpen.opened_at;
+      cls.unit = firstOpen.unit;
+      cls.code = firstOpen.code;
+    }
+  }
+  return cls;
+}
+
+function writeClassState(cls) {
+  const codes = Object.create(null);
+  for (const [code, entry] of cls.codes) {
+    codes[code] = entry;
+  }
+  return {
+    open: cls.open,
+    opened_at: cls.opened_at,
+    after: cls.after,
+    unit: cls.unit,
+    code: cls.code,
+    codes
+  };
+}
+
+// Per class the map of active alerts keyed by code (empty when clear). A class that is left out
 // cannot be judged from this snapshot, and keeps what the owner was last told. A snapshot without the
 // member alerts comes from a feed that does not report them yet; null says that the watch did not pass.
 function judgeAlerts(snapshot, nowSec) {
   if (!(nowSec - snapshot.snapshot_rev <= HEARTBEAT_MAX_AGE_S)) {
-    return { host: { unit: 'server', code: 'no_heartbeat' } };
+    return { host: new Map([['no_heartbeat', { unit: 'server', code: 'no_heartbeat' }]]) };
   }
-  if (snapshot.alerts === undefined) return { host: null };
+  if (snapshot.alerts === undefined) return { host: new Map() };
   if (!Array.isArray(snapshot.alerts)) {
-    return { host: { unit: 'ap-watch.service', code: 'no_watch_pass' } };
+    return { host: new Map([['no_watch_pass', { unit: 'ap-watch.service', code: 'no_watch_pass' }]]) };
   }
-  const judged = { host: null, delivery: null, backup: null, disk: null };
+  const judged = { host: new Map(), delivery: new Map(), backup: new Map(), disk: new Map() };
   for (const a of snapshot.alerts) {
-    if (a && a.class !== 'host' && Object.hasOwn(judged, a.class) && !judged[a.class]) {
-      judged[a.class] = { unit: alertWord(a.unit), code: alertWord(a.code) };
+    if (a && a.class !== 'host' && Object.hasOwn(judged, a.class)) {
+      const code = alertWord(a.code);
+      if (!judged[a.class].has(code)) {
+        judged[a.class].set(code, { unit: alertWord(a.unit), code });
+      }
     }
   }
   return judged;
@@ -450,30 +514,87 @@ async function sendLine(env, text, event) {
   }
 }
 
-// Brings what the owner was told in line with the last snapshot. A message that is not sent leaves
-// the state as it was, so the next minute tries it again. The state is written once for all classes,
-// because KV takes one write per second to a key. Without both secrets nothing is read or sent.
+// Brings what the owner was told in line with the last snapshot, tracked by class and code.
+// A new code in an open class sends its own message; an open code repeats once a day; ending the
+// last open code of a class sends one recovery message. A message that is not sent leaves the state
+// as it was, so the next minute tries it again. The state is written once for all classes, because
+// KV takes one write per second to a key. Without both secrets nothing is read or sent.
 async function tellAlerts(env, nowSec) {
   if (!env.LINE_CHANNEL_ACCESS_TOKEN || !env.LINE_TARGET_ID) return;
   const raw = await env.SNAPSHOT_KV.get(KV_SNAPSHOT_KEY);
   const snapshot = raw ? JSON.parse(raw) : {};
-  const told = JSON.parse((await env.SNAPSHOT_KV.get(ALERT_STATE_KEY)) || '{}');
+  const rawState = JSON.parse((await env.SNAPSHOT_KV.get(ALERT_STATE_KEY)) || '{}');
+  const told = rawState && typeof rawState === 'object' && !Array.isArray(rawState) ? rawState : {};
   let changed = false;
-  for (const [name, alert] of Object.entries(judgeAlerts(snapshot, nowSec))) {
-    const last = told[name] || { open: false, opened_at: 0, after: 0 };
-    const wait = alert?.code === 'no_heartbeat' ? 0 : ALERT_REOPEN_S;
-    if (alert ? last.open || nowSec - last.opened_at < wait : !last.open) continue;
-    // Each retry key is drawn from the opening before this one (after), so an opening that is sent again
-    // from an old KV copy leaves the key of its closing message as it was.
-    const after = alert ? last.opened_at : last.after;
-    const next = alert ? { open: true, opened_at: nowSec, after, ...alert } : { ...last, open: false };
-    const head = alert ? '장애' : '복구';
-    const text = `[${head}] ${ALERT_CLASSES[name]} · ${next.unit} · ${next.code} · ${kstTime(snapshot.snapshot_rev)}`;
-    const result = await sendLine(env, text, `${name}:${next.open}:${after}`);
-    console.log(JSON.stringify({ event: 'alert', class: name, open: next.open, result }));
-    if (result !== 'sent') continue;
-    told[name] = next;
-    changed = true;
+  for (const [name, active] of Object.entries(judgeAlerts(snapshot, nowSec))) {
+    const cls = readClassState(Object.hasOwn(told, name) ? told[name] : null);
+    let classChanged = false;
+
+    for (const [code, alert] of active) {
+      const last = cls.codes.get(code) || {
+        open: false,
+        opened_at: 0,
+        sent_at: 0,
+        repeats: 0,
+        unit: alert.unit,
+        code
+      };
+      if (last.open) {
+        if (nowSec - last.sent_at < ALERT_REPEAT_S) continue;
+        const repeats = last.repeats + 1;
+        const next = { ...last, sent_at: nowSec, repeats, unit: alert.unit };
+        const text = `[지속] ${ALERT_CLASSES[name]} · ${next.unit} · ${next.code} · ${kstTime(snapshot.snapshot_rev)}`;
+        const result = await sendLine(env, text, `${name}:${code}:repeat:${last.opened_at}:${repeats}`);
+        console.log(JSON.stringify({ event: 'alert', class: name, code, kind: 'repeat', open: true, result }));
+        if (result !== 'sent') continue;
+        cls.codes.set(code, next);
+        classChanged = true;
+        continue;
+      }
+      const wait = code === 'no_heartbeat' ? 0 : ALERT_REOPEN_S;
+      if (last.sent_at > 0 && nowSec - last.sent_at < wait) continue;
+      // Each retry key is drawn from the previous opening (opened_at for the code, after for the
+      // class incident), so a replay from an old KV copy reuses the same key.
+      const next = { open: true, opened_at: nowSec, sent_at: nowSec, repeats: 0, ...alert };
+      const text = `[장애] ${ALERT_CLASSES[name]} · ${next.unit} · ${next.code} · ${kstTime(snapshot.snapshot_rev)}`;
+      const result = await sendLine(env, text, `${name}:${code}:open:${last.opened_at}`);
+      console.log(JSON.stringify({ event: 'alert', class: name, code, kind: 'open', open: true, result }));
+      if (result !== 'sent') continue;
+      cls.codes.set(code, next);
+      if (!cls.open) {
+        cls.after = cls.opened_at;
+        cls.opened_at = nowSec;
+        cls.open = true;
+        cls.unit = alert.unit;
+        cls.code = code;
+      }
+      classChanged = true;
+    }
+
+    if (active.size > 0) {
+      for (const [code, entry] of cls.codes) {
+        if (entry.open && !active.has(code)) {
+          cls.codes.set(code, { ...entry, open: false });
+          classChanged = true;
+        }
+      }
+    } else if (cls.open) {
+      const text = `[복구] ${ALERT_CLASSES[name]} · ${cls.unit} · ${cls.code} · ${kstTime(snapshot.snapshot_rev)}`;
+      const result = await sendLine(env, text, `${name}:close:${cls.after}`);
+      console.log(JSON.stringify({ event: 'alert', class: name, code: cls.code, kind: 'close', open: false, result }));
+      if (result === 'sent') {
+        cls.open = false;
+        for (const [code, entry] of cls.codes) {
+          if (entry.open) cls.codes.set(code, { ...entry, open: false });
+        }
+        classChanged = true;
+      }
+    }
+
+    if (classChanged) {
+      told[name] = writeClassState(cls);
+      changed = true;
+    }
   }
   if (changed) await env.SNAPSHOT_KV.put(ALERT_STATE_KEY, JSON.stringify(told));
 }
