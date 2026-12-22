@@ -275,6 +275,28 @@ def gate1_schema(
             raise SystemExit(
                 f"GATE 1 FAIL ({label}): stale check-run persistence claim {cm.group(0)!r}"
             )
+    # Guard against other retired platform claims returning to authored prose (snapshot.fallback.json is dated 2026-12-19).
+    retired_prose_checks = [
+        ("retired-cutover-tool", re.compile(r"\bap-store-cutover\b")),
+        ("retired-deliver-rule", re.compile(r"\bdeliver-run-on-merge\b")),
+        ("stale-feed-interval", re.compile(r"15~30초")),
+        ("stale-dump-time", re.compile(r"03:40:00 UTC")),
+        ("stale-schema-v54", re.compile(r"\bwork@54\b")),
+        ("empty-backticks", re.compile(r"``")),
+    ]
+    for label, payload in [
+        ("nodes.json", nodes),
+        ("edges.json", edges),
+        ("glossary.json", glossary),
+        ("scenarios.json", scenarios),
+    ]:
+        blob = json.dumps(payload, ensure_ascii=False)
+        for check_name, rx in retired_prose_checks:
+            rm = rx.search(blob)
+            if rm:
+                raise SystemExit(
+                    f"GATE 1 FAIL ({label}): retired claim ({check_name}) {rm.group(0)!r}"
+                )
 
 
 def gate2_integrity(
