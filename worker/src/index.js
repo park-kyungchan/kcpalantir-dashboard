@@ -19,9 +19,9 @@ const ALERT_STATE_KEY = 'alert_state_v1';
 // The host pushes a snapshot every 5 minutes and the cron trigger looks every minute, so the owner is
 // told of a silent host within 10 minutes of its last snapshot.
 const HEARTBEAT_MAX_AGE_S = 9 * 60;
-// Codes that come and go within an hour count as one incident; an open code repeats once a day, and
-// a non-heartbeat code sends at most one alert message per day. A silent host (no_heartbeat) has no
-// reopen wait: each opening already takes nine minutes of silence.
+// Codes that come and go within an hour count as one incident; an open code repeats once a day.
+// A silent host (no_heartbeat) has no reopen wait: each opening already takes nine minutes of
+// silence.
 const ALERT_REOPEN_S = 60 * 60;
 const ALERT_REPEAT_S = 24 * 60 * 60;
 const ALERT_CLASSES = {
@@ -406,41 +406,63 @@ function kstTime(sec) {
   return `${new Date((sec + 9 * 3600) * 1000).toISOString().slice(0, 16).replace('T', ' ')} KST`;
 }
 
-// Normalizes saved alert state for one class from either the per-code format ({ codes: { ... } })
-// or the legacy per-class format ({ open, opened_at, after, unit, code }).
+// Normalizes saved alert state for one class from either the per-incident-and-code format
+// ({ open, opened_at, after, unit, code, codes }) or the legacy per-class format
+// ({ open, opened_at, after, unit, code }).
 function readClassState(raw) {
-  const codes = new Map();
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return codes;
-  const source =
-    raw.codes && typeof raw.codes === 'object' && !Array.isArray(raw.codes)
-      ? Object.entries(raw.codes)
-      : typeof raw.open === 'boolean'
-        ? [[alertWord(raw.code), raw]]
-        : [];
+  const cls = { open: false, opened_at: 0, after: 0, unit: '-', code: '-', codes: new Map() };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return cls;
+  const hasCodes = raw.codes && typeof raw.codes === 'object' && !Array.isArray(raw.codes);
+  const source = hasCodes
+    ? Object.entries(raw.codes)
+    : typeof raw.open === 'boolean'
+      ? [[alertWord(raw.code), raw]]
+      : [];
   for (const [rawCode, entry] of source) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
     const code = alertWord(entry.code ?? rawCode);
     const openedAt = Number.isFinite(entry.opened_at) ? entry.opened_at : 0;
     const sentAt = Number.isFinite(entry.sent_at) ? entry.sent_at : openedAt;
-    codes.set(code, {
+    cls.codes.set(code, {
       open: entry.open === true,
       opened_at: openedAt,
       sent_at: sentAt,
-      after: Number.isFinite(entry.after) ? entry.after : 0,
       repeats: Number.isInteger(entry.repeats) && entry.repeats >= 0 ? entry.repeats : 0,
       unit: alertWord(entry.unit),
       code
     });
   }
-  return codes;
+  if (typeof raw.open === 'boolean') {
+    cls.open = raw.open;
+    cls.opened_at = Number.isFinite(raw.opened_at) ? raw.opened_at : 0;
+    cls.after = Number.isFinite(raw.after) ? raw.after : 0;
+    cls.unit = alertWord(raw.unit);
+    cls.code = alertWord(raw.code);
+  } else {
+    const firstOpen = [...cls.codes.values()].find((e) => e.open);
+    if (firstOpen) {
+      cls.open = true;
+      cls.opened_at = firstOpen.opened_at;
+      cls.unit = firstOpen.unit;
+      cls.code = firstOpen.code;
+    }
+  }
+  return cls;
 }
 
-function writeClassState(codes) {
-  const out = Object.create(null);
-  for (const [code, entry] of codes) {
-    out[code] = entry;
+function writeClassState(cls) {
+  const codes = Object.create(null);
+  for (const [code, entry] of cls.codes) {
+    codes[code] = entry;
   }
-  return { codes: out };
+  return {
+    open: cls.open,
+    opened_at: cls.opened_at,
+    after: cls.after,
+    unit: cls.unit,
+    code: cls.code,
+    codes
+  };
 }
 
 // Per class the map of active alerts keyed by code (empty when clear). A class that is left out
@@ -505,16 +527,14 @@ async function tellAlerts(env, nowSec) {
   const told = rawState && typeof rawState === 'object' && !Array.isArray(rawState) ? rawState : {};
   let changed = false;
   for (const [name, active] of Object.entries(judgeAlerts(snapshot, nowSec))) {
-    const codes = readClassState(Object.hasOwn(told, name) ? told[name] : null);
-    const hadOpen = [...codes.values()].some((e) => e.open);
+    const cls = readClassState(Object.hasOwn(told, name) ? told[name] : null);
     let classChanged = false;
 
     for (const [code, alert] of active) {
-      const last = codes.get(code) || {
+      const last = cls.codes.get(code) || {
         open: false,
         opened_at: 0,
         sent_at: 0,
-        after: 0,
         repeats: 0,
         unit: alert.unit,
         code
@@ -527,57 +547,52 @@ async function tellAlerts(env, nowSec) {
         const result = await sendLine(env, text, `${name}:${code}:repeat:${last.opened_at}:${repeats}`);
         console.log(JSON.stringify({ event: 'alert', class: name, code, kind: 'repeat', open: true, result }));
         if (result !== 'sent') continue;
-        codes.set(code, next);
+        cls.codes.set(code, next);
         classChanged = true;
         continue;
       }
-      const cooldown = code === 'no_heartbeat' ? 0 : Math.max(ALERT_REOPEN_S, ALERT_REPEAT_S);
-      if (last.sent_at > 0 && nowSec - last.sent_at < cooldown) {
-        // Returning within the cooldown while another code keeps the class open avoids a false
-        // recovery if that other code clears first.
-        if (hadOpen) {
-          codes.set(code, { ...last, open: true, unit: alert.unit });
-          classChanged = true;
-        }
-        continue;
-      }
-      // Each retry key is drawn from the opening before this one (after), so an opening that is sent
-      // again from an old KV copy leaves the key of its closing message as it was.
-      const after = last.opened_at;
-      const next = { open: true, opened_at: nowSec, sent_at: nowSec, after, repeats: 0, ...alert };
+      const wait = code === 'no_heartbeat' ? 0 : ALERT_REOPEN_S;
+      if (last.sent_at > 0 && nowSec - last.sent_at < wait) continue;
+      // Each retry key is drawn from the previous opening (opened_at for the code, after for the
+      // class incident), so a replay from an old KV copy reuses the same key.
+      const next = { open: true, opened_at: nowSec, sent_at: nowSec, repeats: 0, ...alert };
       const text = `[장애] ${ALERT_CLASSES[name]} · ${next.unit} · ${next.code} · ${kstTime(snapshot.snapshot_rev)}`;
-      const result = await sendLine(env, text, `${name}:${code}:open:${after}`);
+      const result = await sendLine(env, text, `${name}:${code}:open:${last.opened_at}`);
       console.log(JSON.stringify({ event: 'alert', class: name, code, kind: 'open', open: true, result }));
       if (result !== 'sent') continue;
-      codes.set(code, next);
+      cls.codes.set(code, next);
+      if (!cls.open) {
+        cls.after = cls.opened_at;
+        cls.opened_at = nowSec;
+        cls.open = true;
+        cls.unit = alert.unit;
+        cls.code = code;
+      }
       classChanged = true;
     }
 
-    const closing = [...codes.entries()].filter(([code, entry]) => entry.open && !active.has(code));
-    if (closing.length > 0) {
-      const stillOpen = [...codes.entries()].some(([code, entry]) => entry.open && active.has(code));
-      if (stillOpen) {
-        for (const [code, entry] of closing) {
-          codes.set(code, { ...entry, open: false });
-        }
-        classChanged = true;
-      } else {
-        closing.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-        const [, rep] = closing[0];
-        const text = `[복구] ${ALERT_CLASSES[name]} · ${rep.unit} · ${rep.code} · ${kstTime(snapshot.snapshot_rev)}`;
-        const result = await sendLine(env, text, `${name}:${rep.code}:close:${rep.after}`);
-        console.log(JSON.stringify({ event: 'alert', class: name, code: rep.code, kind: 'close', open: false, result }));
-        if (result === 'sent') {
-          for (const [code, entry] of closing) {
-            codes.set(code, { ...entry, open: false });
-          }
+    if (active.size > 0) {
+      for (const [code, entry] of cls.codes) {
+        if (entry.open && !active.has(code)) {
+          cls.codes.set(code, { ...entry, open: false });
           classChanged = true;
         }
+      }
+    } else if (cls.open) {
+      const text = `[복구] ${ALERT_CLASSES[name]} · ${cls.unit} · ${cls.code} · ${kstTime(snapshot.snapshot_rev)}`;
+      const result = await sendLine(env, text, `${name}:close:${cls.after}`);
+      console.log(JSON.stringify({ event: 'alert', class: name, code: cls.code, kind: 'close', open: false, result }));
+      if (result === 'sent') {
+        cls.open = false;
+        for (const [code, entry] of cls.codes) {
+          if (entry.open) cls.codes.set(code, { ...entry, open: false });
+        }
+        classChanged = true;
       }
     }
 
     if (classChanged) {
-      told[name] = writeClassState(codes);
+      told[name] = writeClassState(cls);
       changed = true;
     }
   }
