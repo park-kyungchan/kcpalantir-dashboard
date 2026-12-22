@@ -1033,7 +1033,7 @@
       },
       {
         "stage": "4 · 결과와 저장 (Result & Persistence)",
-        "text": "실행 시간, 종료 코드(`exit_code`), 결론(`conclusion`)이 `ap-door`를 거쳐 PG17 `check_run` 객체에 저장됩니다."
+        "text": "실행 시간(`seconds`), 종료 코드(`exit`), 실패 테스트 목록(`failed_tests`)이 호스트 체크 로그(`checks.jsonl`)에 한 줄씩 기록됩니다(`AP_DOOR` 경로는 `ap-door`가 기록). 체크 로그와 CI 실행 기록은 Ontology 저장소에 저장되지 않습니다."
       }
     ],
     "evidence": {

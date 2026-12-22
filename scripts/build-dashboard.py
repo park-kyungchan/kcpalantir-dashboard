@@ -251,6 +251,30 @@ def gate1_schema(
             raise SystemExit(f"GATE 1 FAIL: scenarios[{sc_id!r}] invalid shape")
     if not isinstance(metaphors.get("patterns"), list) or not metaphors["patterns"]:
         raise SystemExit("GATE 1 FAIL: banned-metaphors.json missing patterns")
+    # Guard against stale prose or metrics claiming check runs / CI logs are stored in the Ontology.
+    retired_token_re = re.compile(r"\b(?:check_run|record_check_run|sql_ci_flow|checks_by_host)\b")
+    retired_store_claim_re = re.compile(
+        r"(?:체크\s*(?:로그|결과|런)|CI\s*실행)[^.\n]{0,40}(?:PG17|Ontology)(?:\s*저장소)?[에의로]?\s*[^.\n]{0,15}"
+        r"(?:저장|기록|복사)(?!소|되지|하지|안|\s*않)"
+        r"|(?:PG17|Ontology)(?:\s*저장소)?[에의로]?\s*[^.\n]{0,25}(?:체크\s*(?:로그|결과|런)|CI\s*실행)[^.\n]{0,15}"
+        r"(?:저장|기록|복사)(?!소|되지|하지|안|\s*않)"
+    )
+    for label, payload in [
+        ("nodes.json", nodes),
+        ("edges.json", edges),
+        ("glossary.json", glossary),
+        ("scenarios.json", scenarios),
+        ("snapshot.fallback.json", snapshot),
+    ]:
+        blob = json.dumps(payload, ensure_ascii=False)
+        m = retired_token_re.search(blob)
+        if m:
+            raise SystemExit(f"GATE 1 FAIL ({label}): retired check-run reference {m.group(0)!r}")
+        cm = retired_store_claim_re.search(blob)
+        if cm:
+            raise SystemExit(
+                f"GATE 1 FAIL ({label}): stale check-run persistence claim {cm.group(0)!r}"
+            )
 
 
 def gate2_integrity(
