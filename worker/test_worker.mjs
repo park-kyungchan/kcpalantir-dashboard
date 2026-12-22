@@ -356,6 +356,7 @@ async function run() {
   const LINE = { LINE_CHANNEL_ACCESS_TOKEN: 'fake-line-token', LINE_TARGET_ID: 'fake-line-target' };
   const alertBench = (secrets = LINE) => {
     const { env: benchEnv, kv, clock } = makeEnv(secrets);
+    const accepted = new Set();
     const bench = { env: benchEnv, kv, calls: [], logs: [], answer: 200, unread: [] };
     bench.push = (minute, alerts = []) =>
       kv.set('latest_snapshot_v1', JSON.stringify({ snapshot_rev: T0 + minute * 60, alerts }));
@@ -363,9 +364,18 @@ async function run() {
       const before = bench.calls.length;
       const [origFetch, origLog] = [globalThis.fetch, console.log];
       globalThis.fetch = async (url, init) => {
-        bench.calls.push({ url, key: init.headers['X-Line-Retry-Key'], auth: init.headers.Authorization, ...JSON.parse(init.body) });
-        if (bench.answer === 'down') throw new Error('network down');
-        const res = new Response('{}', { status: bench.answer });
+        const key = init.headers['X-Line-Retry-Key'];
+        const call = { url, key, auth: init.headers.Authorization, status: null, ...JSON.parse(init.body) };
+        bench.calls.push(call);
+        const answer = typeof bench.answer === 'function' ? bench.answer(call) : bench.answer;
+        if (answer === 'down') {
+          call.status = 'down';
+          throw new Error('network down');
+        }
+        const status = answer === 200 && accepted.has(key) ? 409 : answer;
+        call.status = status;
+        if (status === 200) accepted.add(key);
+        const res = new Response('{}', { status });
         bench.unread.push(res);
         return res;
       };
@@ -376,7 +386,7 @@ async function run() {
       } finally {
         [globalThis.fetch, console.log] = [origFetch, origLog];
       }
-      return bench.calls.slice(before).map((c) => c.messages[0].text);
+      return bench.calls.slice(before).filter((c) => c.status === 200).map((c) => c.messages[0].text);
     };
     return bench;
   };
@@ -433,15 +443,155 @@ async function run() {
     b.push(0, [DELIVERY, { ...DELIVERY, code: 'other' }, DISK]);
     assert.deepEqual(await b.tick(0), [
       '[장애] 배포 멈춤 · ap-deliver.service · disk_low · 2026-12-19 19:40 KST',
+      '[장애] 배포 멈춤 · ap-deliver.service · other · 2026-12-19 19:40 KST',
       '[장애] 디스크 부족 · filesystem · floor · 2026-12-19 19:40 KST'
     ]);
-    b.push(5, [DELIVERY]);
+    b.push(5, [DELIVERY, { ...DELIVERY, code: 'other' }]);
     assert.deepEqual(await b.tick(5), ['[복구] 디스크 부족 · filesystem · floor · 2026-12-19 19:45 KST']);
-    b.push(10, [DELIVERY, DISK]);
+    b.push(10, [DELIVERY, { ...DELIVERY, code: 'other' }, DISK]);
     assert.deepEqual(await b.tick(10), []);
-    b.push(55, [DELIVERY, DISK]);
+    b.push(55, [DELIVERY, { ...DELIVERY, code: 'other' }, DISK]);
     assert.deepEqual(await b.tick(59), []);
     assert.deepEqual(await b.tick(60), ['[장애] 디스크 부족 · filesystem · floor · 2026-12-19 20:35 KST']);
+    b.push(24 * 60, [DELIVERY, { ...DELIVERY, code: 'other' }, DISK]);
+    assert.deepEqual(await b.tick(24 * 60), [
+      '[지속] 배포 멈춤 · ap-deliver.service · disk_low · 2026-12-20 19:40 KST',
+      '[지속] 배포 멈춤 · ap-deliver.service · other · 2026-12-20 19:40 KST'
+    ]);
+  });
+
+  await check('alert-second-code-in-open-class-and-single-recovery', async () => {
+    const b = alertBench();
+    const OTHER = { ...DELIVERY, code: 'other' };
+    b.push(0, [DELIVERY]);
+    assert.deepEqual(await b.tick(0), [
+      '[장애] 배포 멈춤 · ap-deliver.service · disk_low · 2026-12-19 19:40 KST'
+    ]);
+    // A second, different code in the open class sends its own message.
+    b.push(5, [DELIVERY, OTHER]);
+    assert.deepEqual(await b.tick(5), [
+      '[장애] 배포 멈춤 · ap-deliver.service · other · 2026-12-19 19:45 KST'
+    ]);
+    // Clearing only the first code sends no recovery while the second stays open.
+    b.push(10, [OTHER]);
+    assert.deepEqual(await b.tick(10), []);
+    // Returning within an hour does not resend, and keeps the class open so clearing OTHER does not falsely recover.
+    b.push(15, [DELIVERY, OTHER]);
+    assert.deepEqual(await b.tick(15), []);
+    b.push(20, [DELIVERY]);
+    assert.deepEqual(await b.tick(20), []);
+    // Ending the last open code sends one recovery message.
+    b.push(25, []);
+    assert.deepEqual(await b.tick(25), [
+      '[복구] 배포 멈춤 · ap-deliver.service · disk_low · 2026-12-19 20:05 KST'
+    ]);
+    // Two codes closing on the same tick send one recovery message.
+    b.push(25 * 60, [DELIVERY, OTHER]);
+    assert.equal((await b.tick(25 * 60)).length, 2);
+    b.push(25 * 60 + 5, []);
+    const rec = await b.tick(25 * 60 + 5);
+    assert.equal(rec.length, 1);
+    assert.match(rec[0], /^\[복구\] 배포 멈춤 · /);
+    // Duplicate code entries in one snapshot only send once.
+    const dup = alertBench();
+    dup.push(0, [DELIVERY, { ...DELIVERY, unit: 'second.service' }]);
+    assert.deepEqual(await dup.tick(0), [
+      '[장애] 배포 멈춤 · ap-deliver.service · disk_low · 2026-12-19 19:40 KST'
+    ]);
+    // Prototype-sensitive code names are handled safely without error.
+    const proto = alertBench();
+    proto.push(0, [{ class: 'delivery', unit: 'u', code: '__proto__' }, { class: 'delivery', unit: 'u', code: 'constructor' }]);
+    assert.equal((await proto.tick(0)).length, 2);
+    proto.push(5, []);
+    assert.equal((await proto.tick(5)).length, 1);
+  });
+
+  await check('alert-daily-repeat-and-no-flood', async () => {
+    const b = alertBench();
+    b.push(0, [DELIVERY]);
+    assert.deepEqual(await b.tick(0), [
+      '[장애] 배포 멈춤 · ap-deliver.service · disk_low · 2026-12-19 19:40 KST'
+    ]);
+    const openKey = b.calls[0].key;
+    b.push(24 * 60 - 1, [DELIVERY]);
+    assert.deepEqual(await b.tick(24 * 60 - 1), []);
+    // Failed repeat retries with the same retry key until accepted.
+    b.push(24 * 60, [DELIVERY]);
+    const beforeRepeat = b.kv.get('alert_state_v1');
+    b.answer = 500;
+    assert.deepEqual(await b.tick(24 * 60), []);
+    assert.equal(b.calls.length, 2);
+    const repeatKey = b.calls[1].key;
+    assert.notEqual(repeatKey, openKey);
+    b.answer = 200;
+    const msgs = await b.tick(24 * 60 + 1);
+    assert.deepEqual(msgs, ['[지속] 배포 멈춤 · ap-deliver.service · disk_low · 2026-12-20 19:40 KST']);
+    assert.equal(b.calls[2].key, repeatKey);
+    // Stale KV copy replays the repeat with the same retry key; LINE answers 409 and delivers nothing.
+    b.kv.set('alert_state_v1', beforeRepeat);
+    assert.deepEqual(await b.tick(24 * 60 + 2), []);
+    assert.equal(b.calls[3].key, repeatKey);
+    assert.equal(b.calls[3].status, 409);
+    // Next day sends a second repeat with a new retry key.
+    b.push(48 * 60 + 2, [DELIVERY]);
+    assert.deepEqual(await b.tick(48 * 60 + 2), [
+      '[지속] 배포 멈춤 · ap-deliver.service · disk_low · 2026-12-21 19:42 KST'
+    ]);
+    assert.notEqual(b.calls[4].key, repeatKey);
+
+    // Flapping code within an hour sends no extra alert; returning after the hour reopens.
+    const flap = alertBench();
+    flap.push(0, [DISK]);
+    assert.equal((await flap.tick(0)).length, 1);
+    flap.push(5, []);
+    assert.equal((await flap.tick(5)).length, 1);
+    for (const m of [10, 20, 30, 40, 50]) {
+      flap.push(m, [DISK]);
+      assert.deepEqual(await flap.tick(m), []);
+      flap.push(m + 5, []);
+      assert.deepEqual(await flap.tick(m + 5), []);
+    }
+    flap.push(60, [DISK]);
+    assert.equal((await flap.tick(60)).length, 1);
+
+    // A host that stays silent continuously also repeats once a day.
+    const dead = alertBench();
+    dead.push(0);
+    assert.equal((await dead.tick(10)).length, 1);
+    assert.deepEqual(await dead.tick(10 + 24 * 60 - 1), []);
+    assert.match((await dead.tick(10 + 24 * 60)).join('|'), /^\[지속\] 서버 응답 없음 · server · no_heartbeat · /);
+  });
+
+  await check('alert-legacy-class-state-migrated-without-burst', async () => {
+    const b = alertBench();
+    b.kv.set('alert_state_v1', JSON.stringify({
+      delivery: { open: true, opened_at: T0, after: 0, unit: 'ap-deliver.service', code: 'disk_low' },
+      disk: { open: false, opened_at: T0, after: 0, unit: 'filesystem', code: 'floor' },
+      backup: 'not-an-object',
+      host: null
+    }));
+    // Already open/recently-closed codes stay silent after deploy (no burst).
+    b.push(5, [DELIVERY, DISK]);
+    assert.deepEqual(await b.tick(5), []);
+    // A new code in the legacy-open class still sends its own message.
+    b.push(10, [DELIVERY, { ...DELIVERY, code: 'other' }]);
+    assert.deepEqual(await b.tick(10), [
+      '[장애] 배포 멈춤 · ap-deliver.service · other · 2026-12-19 19:50 KST'
+    ]);
+    // Clearing all codes in the class sends one recovery message.
+    b.push(15, []);
+    assert.deepEqual(await b.tick(15), [
+      '[복구] 배포 멈춤 · ap-deliver.service · disk_low · 2026-12-19 19:55 KST'
+    ]);
+    // A legacy open code older than a day sends one daily repeat, not an error.
+    const old = alertBench();
+    old.kv.set('alert_state_v1', JSON.stringify({
+      delivery: { open: true, opened_at: T0 - 25 * 3600, after: 0, unit: 'ap-deliver.service', code: 'disk_low' }
+    }));
+    old.push(0, [DELIVERY]);
+    assert.deepEqual(await old.tick(0), [
+      '[지속] 배포 멈춤 · ap-deliver.service · disk_low · 2026-12-19 19:40 KST'
+    ]);
   });
 
   await check('alert-silence-closes-no-other-class', async () => {
@@ -450,7 +600,9 @@ async function run() {
     assert.equal((await b.tick(0)).length, 1);
     assert.match((await b.tick(10)).join('|'), /^\[장애\] 서버 응답 없음 [^|]*$/);
     b.push(20, null);
-    assert.deepEqual(await b.tick(20), []);
+    assert.deepEqual(await b.tick(20), [
+      '[장애] 서버 응답 없음 · ap-watch.service · no_watch_pass · 2026-12-19 20:00 KST'
+    ]);
     b.push(25, []);
     assert.deepEqual((await b.tick(25)).map((t) => t.slice(0, 4)), ['[복구]', '[복구]']);
   });
@@ -492,6 +644,101 @@ async function run() {
     await stale.tick(3);
     const keys = stale.calls.map((c) => c.key);
     assert.deepEqual([keys.length, keys[1], keys[3]], [4, keys[0], keys[2]]);
+    assert.deepEqual(stale.calls.map((c) => c.status), [200, 409, 200, 409]);
+  });
+
+  await check('alert-reopen-after-hour-and-after-repeat', async () => {
+    const A = { class: 'delivery', unit: 'ap-deliver.service', code: 'a' };
+    // Sequence 1a: recovered code returning after the 1-hour reopen wait is told right away.
+    const b = alertBench();
+    b.push(0, [A]);
+    assert.deepEqual(await b.tick(0), ['[장애] 배포 멈춤 · ap-deliver.service · a · 2026-12-19 19:40 KST']);
+    b.push(5, []);
+    assert.deepEqual(await b.tick(5), ['[복구] 배포 멈춤 · ap-deliver.service · a · 2026-12-19 19:45 KST']);
+    b.push(120, [A]);
+    assert.deepEqual(await b.tick(120), ['[장애] 배포 멈춤 · ap-deliver.service · a · 2026-12-19 21:40 KST']);
+
+    // Sequence 1b: code that returns within the hour and stays open is told when the hour ends.
+    const stay = alertBench();
+    stay.push(0, [A]);
+    assert.equal((await stay.tick(0)).length, 1);
+    stay.push(5, []);
+    assert.equal((await stay.tick(5)).length, 1);
+    stay.push(15, [A]);
+    assert.deepEqual(await stay.tick(15), []);
+    stay.push(59, [A]);
+    assert.deepEqual(await stay.tick(59), []);
+    stay.push(60, [A]);
+    assert.deepEqual(await stay.tick(60), ['[장애] 배포 멈춤 · ap-deliver.service · a · 2026-12-19 20:40 KST']);
+
+    // Sequence 1c: after a daily repeat and recovery, returning after an hour is told right away.
+    const rep = alertBench();
+    rep.push(0, [A]);
+    assert.equal((await rep.tick(0)).length, 1);
+    rep.push(1440, [A]);
+    assert.deepEqual(await rep.tick(1440), ['[지속] 배포 멈춤 · ap-deliver.service · a · 2026-12-20 19:40 KST']);
+    rep.push(1445, []);
+    assert.deepEqual(await rep.tick(1445), ['[복구] 배포 멈춤 · ap-deliver.service · a · 2026-12-20 19:45 KST']);
+    rep.push(1600, [A]);
+    assert.deepEqual(await rep.tick(1600), ['[장애] 배포 멈춤 · ap-deliver.service · a · 2026-12-20 22:20 KST']);
+  });
+
+  await check('alert-recovery-not-lost-to-409-on-reused-code', async () => {
+    const A = { class: 'delivery', unit: 'ap-deliver.service', code: 'a' };
+    const B = { class: 'delivery', unit: 'ap-deliver.service', code: 'b' };
+    // Sequence 2a: delivery class with code a returning inside the hour during incident b.
+    const b = alertBench();
+    b.push(0, [A]);
+    assert.deepEqual(await b.tick(0), ['[장애] 배포 멈춤 · ap-deliver.service · a · 2026-12-19 19:40 KST']);
+    b.push(5, []);
+    assert.deepEqual(await b.tick(5), ['[복구] 배포 멈춤 · ap-deliver.service · a · 2026-12-19 19:45 KST']);
+    b.push(10, [B]);
+    assert.deepEqual(await b.tick(10), ['[장애] 배포 멈춤 · ap-deliver.service · b · 2026-12-19 19:50 KST']);
+    b.push(15, [A, B]);
+    assert.deepEqual(await b.tick(15), []);
+    b.push(20, []);
+    const rec = await b.tick(20);
+    assert.equal(rec.length, 1);
+    assert.match(rec[0], /^\[복구\] 배포 멈춤 · /);
+    assert.equal(b.calls.at(-1).status, 200);
+    b.push(21, []);
+    assert.deepEqual(await b.tick(21), []);
+
+    // Sequence 2b: host class with no_watch_pass returning inside the hour during no_heartbeat.
+    const h = alertBench();
+    h.push(0, null);
+    assert.deepEqual(await h.tick(0), ['[장애] 서버 응답 없음 · ap-watch.service · no_watch_pass · 2026-12-19 19:40 KST']);
+    h.push(5, []);
+    assert.deepEqual(await h.tick(5), ['[복구] 서버 응답 없음 · ap-watch.service · no_watch_pass · 2026-12-19 19:45 KST']);
+    assert.deepEqual(await h.tick(15), ['[장애] 서버 응답 없음 · server · no_heartbeat · 2026-12-19 19:45 KST']);
+    h.push(20, null);
+    assert.deepEqual(await h.tick(20), []);
+    h.push(25, []);
+    const hRec = await h.tick(25);
+    assert.equal(hRec.length, 1);
+    assert.match(hRec[0], /^\[복구\] 서버 응답 없음 · /);
+    assert.equal(h.calls.at(-1).status, 200);
+  });
+
+  await check('alert-no-false-recovery-when-new-code-send-fails', async () => {
+    const A = { class: 'delivery', unit: 'ap-deliver.service', code: 'a' };
+    const B = { class: 'delivery', unit: 'ap-deliver.service', code: 'b' };
+    // Sequence 3: a replaced by b while sending b fails once must not send a false recovery.
+    const b = alertBench();
+    b.push(0, [A]);
+    assert.deepEqual(await b.tick(0), ['[장애] 배포 멈춤 · ap-deliver.service · a · 2026-12-19 19:40 KST']);
+    b.push(5, [B]);
+    b.answer = (call) => (call.messages[0].text.startsWith('[장애]') ? 500 : 200);
+    assert.deepEqual(await b.tick(5), []);
+    assert.equal(b.calls.length, 2);
+    assert.equal(b.calls[1].status, 500);
+    b.answer = 200;
+    b.push(6, [B]);
+    assert.deepEqual(await b.tick(6), ['[장애] 배포 멈춤 · ap-deliver.service · b · 2026-12-19 19:46 KST']);
+    b.push(10, []);
+    const rec = await b.tick(10);
+    assert.equal(rec.length, 1);
+    assert.match(rec[0], /^\[복구\] 배포 멈춤 · /);
   });
 
   await check('alert-text-holds-only-safe-words', async () => {
@@ -505,7 +752,7 @@ async function run() {
     assert.deepEqual(await b.tick(0), ['[장애] 외부 백업 실패 · - · - · 2026-12-19 19:40 KST']);
   });
 
-  const EXPECTED_TESTS = 15;
+  const EXPECTED_TESTS = 21;
   assert.equal(passed, EXPECTED_TESTS, `expected ${EXPECTED_TESTS} tests, ran ${passed}`);
   console.log(`WORKER_UNIT_TESTS_OK: ${passed}/${EXPECTED_TESTS} passed`);
 }
