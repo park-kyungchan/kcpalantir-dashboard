@@ -752,7 +752,47 @@ async function run() {
     assert.deepEqual(await b.tick(0), ['[장애] 외부 백업 실패 · - · - · 2026-12-19 19:40 KST']);
   });
 
-  const EXPECTED_TESTS = 21;
+  await check('ingest-refuses-future-snapshot-rev', async () => {
+    const post = async (rev) => {
+      const bench = makeEnv();
+      const body = JSON.stringify({ ...JSON.parse(SNAP), snapshot_rev: rev });
+      const res = await worker.fetch(new Request('https://kcpalantir.tech/_internal/ingest', {
+        method: 'POST',
+        headers: { 'Cf-Access-Jwt-Assertion': ingestJwt, 'X-Dashboard-Timestamp': ts, 'X-Dashboard-HMAC-SHA256': signHmac(ts, body) },
+        body
+      }), bench.env);
+      return [res.status, (await res.json()).error, bench.kv.has('latest_snapshot_v1')];
+    };
+    const realNow = Date.now;
+    Date.now = () => now * 1000;
+    try {
+      assert.deepEqual(await post(now + 300), [200, undefined, true]);
+      assert.deepEqual(await post(now + 301), [422, 'snapshot_rev_in_future', false]);
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
+  // The deploy job holds secrets: its tools come from the lockfile and its actions from fixed commits.
+  await check('deploy-workflow-pins-its-tools', async () => {
+    const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+    const workflow = read('.github/workflows/deploy.yml');
+    for (const line of workflow.split('\n').filter((l) => /\buses:/.test(l))) {
+      assert.match(line, /uses: [\w./-]+@[0-9a-f]{40} # v\d/);
+    }
+    assert.doesNotMatch(workflow, /\bnpx\b|\bnpm (install|i)\b/);
+    for (const line of workflow.split('\n').filter((l) => /\bnpm ci\b/.test(l))) {
+      assert.match(line, /npm ci --ignore-scripts$/);
+    }
+    assert.equal(workflow.match(/npm ci --ignore-scripts/g)?.length, 2);
+    const lock = JSON.parse(read('package-lock.json')).packages;
+    for (const tool of ['eslint', 'wrangler']) {
+      assert.match(lock[`node_modules/${tool}`].integrity, /^sha512-/);
+      assert.equal(lock[`node_modules/${tool}`].version, lock[''].devDependencies[tool]);
+    }
+  });
+
+  const EXPECTED_TESTS = 23;
   assert.equal(passed, EXPECTED_TESTS, `expected ${EXPECTED_TESTS} tests, ran ${passed}`);
   console.log(`WORKER_UNIT_TESTS_OK: ${passed}/${EXPECTED_TESTS} passed`);
 }

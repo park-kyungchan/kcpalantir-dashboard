@@ -15,6 +15,9 @@ const JWKS_TTL_MS = 5 * 60 * 1000;
 const JWKS_FORCE_REFRESH_COOLDOWN_MS = 15 * 1000;
 let jwksCache = { url: '', fetchedAt: 0, keys: [] };
 
+// A snapshot_rev further ahead than this is refused: it would keep the silent host alert closed.
+const MAX_SNAPSHOT_AHEAD_S = 5 * 60;
+
 const ALERT_STATE_KEY = 'alert_state_v1';
 // The host pushes a snapshot every 5 minutes and the cron trigger looks every minute, so the owner is
 // told of a silent host within 10 minutes of its last snapshot.
@@ -292,7 +295,7 @@ async function readBoundedText(request, maxBytes) {
   return { ok: true, text: new TextDecoder().decode(merged), bytes: total };
 }
 
-function validateSnapshotPayload(rawText) {
+function validateSnapshotPayload(rawText, nowSec) {
   if (FORBIDDEN_RE.test(rawText)) {
     return { ok: false, reason: 'forbidden_pattern' };
   }
@@ -313,6 +316,9 @@ function validateSnapshotPayload(rawText) {
   }
   if (typeof parsed.snapshot_rev !== 'number' || !Number.isInteger(parsed.snapshot_rev)) {
     return { ok: false, reason: 'invalid_snapshot_rev' };
+  }
+  if (parsed.snapshot_rev - nowSec > MAX_SNAPSHOT_AHEAD_S) {
+    return { ok: false, reason: 'snapshot_rev_in_future' };
   }
   return { ok: true, parsed };
 }
@@ -363,7 +369,7 @@ async function handleIngest(request, env, hostname, nowSec) {
     return jsonResponse({ error: 'invalid_signature' }, 401);
   }
 
-  const check = validateSnapshotPayload(bodyRes.text);
+  const check = validateSnapshotPayload(bodyRes.text, nowSec);
   if (!check.ok) {
     console.log(JSON.stringify({ event: 'ingest_rejected', reason: check.reason }));
     return jsonResponse({ error: check.reason }, 422);

@@ -27,8 +27,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
-      - name: Install pinned ESLint (Gate 5b)
-        run: npm install --no-save eslint@10.10.0
+      # No install scripts: esbuild and workerd resolve their platform packages without them.
+      - name: Install locked tools (ESLint for Gate 5b, Wrangler)
+        run: npm ci --ignore-scripts
       - name: Build dashboard & run Gates 1-7A/7B (Headless Chromium Desktop + Mobile)
         run: |
           set -o pipefail
