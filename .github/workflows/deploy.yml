@@ -19,15 +19,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
-      - name: Install pinned ESLint (Gate 5b)
-        run: npm install --no-save eslint@10.10.0
+      # No install scripts: esbuild and workerd resolve their platform packages without them.
+      - name: Install locked tools (ESLint for Gate 5b, Wrangler)
+        run: npm ci --ignore-scripts
       - name: Build dashboard & run Gates 1-7A/7B (Headless Chromium Desktop + Mobile)
         run: |
           set -o pipefail
@@ -60,13 +61,13 @@ jobs:
       name: production
       url: https://kcpalantir.tech
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.sha }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
       - name: Verify required Cloudflare deploy secrets are configured
@@ -79,21 +80,22 @@ jobs:
             echo "ERROR: Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID secret in GitHub repository/production environment." >&2
             exit 1
           fi
-      - name: Install pinned ESLint (Gate 5b)
-        run: npm install --no-save eslint@10.10.0
+      # No install scripts: esbuild and workerd resolve their platform packages without them.
+      - name: Install locked tools (ESLint for Gate 5b, Wrangler)
+        run: npm ci --ignore-scripts
       - name: Build deterministic dist/web bundle
         run: |
           set -euo pipefail
           python3 scripts/build-dashboard.py
           node worker/test_worker.mjs
-      - name: Deploy Worker & Static Assets via pinned Wrangler
+      - name: Deploy Worker & Static Assets via locked Wrangler
         working-directory: worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          npx --yes wrangler@4.176.0 deploy
+          ../node_modules/.bin/wrangler deploy
       - name: Give the Worker its two alert secrets
         working-directory: worker
         env:
@@ -111,7 +113,7 @@ jobs:
           done
           # The values go through standard input only, never through an argument or the log.
           for name in LINE_CHANNEL_ACCESS_TOKEN LINE_TARGET_ID; do
-            printf '%s' "${!name}" | npx --yes wrangler@4.176.0 secret put "$name"
+            printf '%s' "${!name}" | ../node_modules/.bin/wrangler secret put "$name"
           done
       - name: Post-deploy read-only edge probe (expect Cloudflare Access 302)
         run: |

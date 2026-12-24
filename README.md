@@ -21,7 +21,7 @@ Zero-token, read-only, zero-PII 4-deck Ontology architecture observatory for `kc
 
 ```bash
 set -o pipefail
-npm install --no-save eslint@10.10.0   # pinned Gate 5b static scope checker
+npm ci --ignore-scripts   # locked ESLint (Gate 5b static scope checker) and Wrangler
 python3 scripts/build-dashboard.py --verify-gate7 --require-browser --screenshot-dir artifacts/gate7
 for f in src/*.js dist/web/app.js worker/src/index.js; do node --check "$f"; done
 node worker/test_worker.mjs
@@ -35,7 +35,7 @@ Emits two outputs from one source (`dist/` is git-ignored; always deploy from a 
 
 ### Automated Deployment (Recommended — GitHub Actions)
 
-`.github/workflows/deploy.yml` automatically runs Gates 1–7B and deploys `worker/wrangler.jsonc` (`npx wrangler@4.176.0 deploy`) on every `push` to `main` (and `workflow_dispatch`), using two GitHub Secrets (zero Cloudflare deploy keys stored on the VPS):
+`.github/workflows/deploy.yml` automatically runs Gates 1–7B and deploys `worker/wrangler.jsonc` (the `wrangler` of `package-lock.json`) on every `push` to `main` (and `workflow_dispatch`), using two GitHub Secrets (zero Cloudflare deploy keys stored on the VPS):
 
 - `CLOUDFLARE_API_TOKEN`: Minimal custom Cloudflare API Token with ONLY:
   - `Account` → `Workers Scripts` → `Edit`
