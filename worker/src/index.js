@@ -314,7 +314,7 @@ function validateSnapshotPayload(rawText, nowSec) {
   if (!parsed.dashboard_target || parsed.dashboard_target.read_only !== true) {
     return { ok: false, reason: 'not_read_only' };
   }
-  if (typeof parsed.snapshot_rev !== 'number' || !Number.isInteger(parsed.snapshot_rev)) {
+  if (typeof parsed.snapshot_rev !== 'number' || !Number.isInteger(parsed.snapshot_rev) || parsed.snapshot_rev < 0) {
     return { ok: false, reason: 'invalid_snapshot_rev' };
   }
   if (parsed.snapshot_rev - nowSec > MAX_SNAPSHOT_AHEAD_S) {
@@ -408,8 +408,9 @@ function alertWord(value) {
 }
 
 function kstTime(sec) {
-  if (!Number.isInteger(sec)) return '-';
-  return `${new Date((sec + 9 * 3600) * 1000).toISOString().slice(0, 16).replace('T', ' ')} KST`;
+  const d = new Date((sec + 9 * 3600) * 1000);
+  if (!Number.isInteger(sec) || Number.isNaN(d.getTime())) return '-';
+  return `${d.toISOString().slice(0, 16).replace('T', ' ')} KST`;
 }
 
 // Normalizes saved alert state for one class from either the per-incident-and-code format
