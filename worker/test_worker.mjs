@@ -768,9 +768,19 @@ async function run() {
     try {
       assert.deepEqual(await post(now + 300), [200, undefined, true]);
       assert.deepEqual(await post(now + 301), [422, 'snapshot_rev_in_future', false]);
+      assert.deepEqual(await post(0), [200, undefined, true]);
+      assert.deepEqual(await post(-1), [422, 'invalid_snapshot_rev', false]);
+      assert.deepEqual(await post(-9000000000000), [422, 'invalid_snapshot_rev', false]);
     } finally {
       Date.now = realNow;
     }
+  });
+
+  // A date that cannot be written must not stop the host-down message (a snapshot saved before the check).
+  await check('alert-is-sent-when-snapshot-rev-is-no-date', async () => {
+    const b = alertBench();
+    b.kv.set('latest_snapshot_v1', JSON.stringify({ snapshot_rev: -9000000000000 }));
+    assert.deepEqual(await b.tick(0), ['[장애] 서버 응답 없음 · server · no_heartbeat · -']);
   });
 
   // The deploy job holds secrets: its tools come from the lockfile and its actions from fixed commits.
@@ -786,13 +796,17 @@ async function run() {
     }
     assert.equal(workflow.match(/npm ci --ignore-scripts/g)?.length, 2);
     const lock = JSON.parse(read('package-lock.json')).packages;
+    for (const [name, entry] of Object.entries(lock).filter(([n]) => n)) {
+      assert.match(entry.integrity ?? '', /^sha512-/, name);
+      assert.match(entry.resolved ?? '', /^https:\/\/registry\.npmjs\.org\//, name);
+    }
     for (const tool of ['eslint', 'wrangler']) {
       assert.match(lock[`node_modules/${tool}`].integrity, /^sha512-/);
       assert.equal(lock[`node_modules/${tool}`].version, lock[''].devDependencies[tool]);
     }
   });
 
-  const EXPECTED_TESTS = 23;
+  const EXPECTED_TESTS = 24;
   assert.equal(passed, EXPECTED_TESTS, `expected ${EXPECTED_TESTS} tests, ran ${passed}`);
   console.log(`WORKER_UNIT_TESTS_OK: ${passed}/${EXPECTED_TESTS} passed`);
 }
