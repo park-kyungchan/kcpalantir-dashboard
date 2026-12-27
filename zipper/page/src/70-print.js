@@ -145,17 +145,18 @@ function printRibbon(p, P, x, y, mark) {
   else if (mark === 'note') p.shape(pts, false, 0, 0.9);
   else p.text('?', x + a / 2, y, p.font(900, 17), 0, 1, 'center');
 }
-// end: how far to the right a row may go; step, rows: height and number of the rows
+// end: how far to the right a row may go; step, rows: height and number of the rows. The last tab may be a hint: it is shown only where it fits and is never counted
 function printTabs(p, P, X, y, end, tabs, step, rows) {
   const f = p.font(700, D.type.size.tab),
     k = P.k,
+    all = tabs.filter((t) => !t.hint).length,
     rects = [];
   let x = X,
     row = 0;
   for (let i = 0; i < tabs.length; i++) {
     const t = tabs[i],
       w = p.wide(t.t, f) + (t.hint ? 0 : 14 * k),
-      left = tabs.length - i,
+      left = all - i,
       s = '그 밖에 ' + left + '가지는 글로 보기',
       turn = x > X && x + w > end && row < rows - 1;
     if (turn) {
@@ -163,13 +164,13 @@ function printTabs(p, P, X, y, end, tabs, step, rows) {
       x = X;
       y -= step * k;
     }
-    if (row === rows - 1 && left > 1 && x + w + 23 * k + p.wide(s, f) > end) {
+    if (row === rows - 1 && (left > 1 || (left && x > X)) && x + w + (left > 1 ? 23 * k + p.wide(s, f) : 0) > end) {
       // the way to the others keeps its room
       rects.push({ more: true, t: s, x, y: y + (step / 2 + 4) * k, w: p.text(s, x, y, f, 0, 1), h: (step - 2) * k });
       break;
     }
     if (t.hint) {
-      p.text(t.t, x, y, f, 0, 0.9);
+      if (x + w <= end) p.text(t.t, x, y, f, 0, 0.9);
       break;
     }
     printRibbon(p, P, x, y, t.mark);
@@ -297,7 +298,8 @@ function printSlim(p, P, W, H, h) {
     key: rects.key
   });
 }
-function printHead(p, P, W, H, h) {
+// clear: where the column of the rolls begins; no tab goes past it
+function printHead(p, P, W, H, h, clear) {
   if (h.slim) return printSlim(p, P, W, H, h);
   const Z = D.type.size,
     X = P.x,
@@ -323,7 +325,7 @@ function printHead(p, P, W, H, h) {
     rects = rects.concat(o.rects);
     y = o.y;
   }
-  rects = rects.concat(printTabs(p, P, X, y + (HEAD.line - HEAD.row) * k, end, h.tabs, HEAD.row, 2));
+  rects = rects.concat(printTabs(p, P, X, y + (HEAD.line - HEAD.row) * k, Math.min(end, clear), h.tabs, HEAD.row, 2));
   p.text(h.time, end, Y - 36 * k, p.font(700, Z.note), 0, 1, 'right');
   p.text(h.time2, end, Y - 55 * k, p.font(600, Z.note - 0.5), 0, 0.95, 'right');
   rects.key = { x: end, y: Y - 78 * k };
@@ -398,7 +400,8 @@ function printFoot(p, P, z, M) {
   rows.forEach(([s, wt, px, al, step], i) => {
     y -= step * tight * k;
     if (i === title.length && tight === 1) y -= 1.5 * k;
-    p.fit(s, z.home.bx, y, wt, px, room + slack, 0, al, 'center');
+    // a title that would touch its neighbour gets a little smaller, the small print keeps its size
+    p.fit(s, z.home.bx, y, wt, px, i < title.length ? room : room + slack, 0, al, 'center');
   });
 }
 // on the lining: the rows go on, and where something was recorded, how much
@@ -498,7 +501,7 @@ function printBand(p, P, W, b) {
 function drawPrint(cv, W, H, zs, M, head, hosts, look) {
   const P = zs.plan,
     p = penFor(cv, W, H, P, look),
-    rects = printHead(p, P, W, H, head);
+    rects = printHead(p, P, W, H, head, M.rolls && M.rolls.length ? W / 2 - D.roll.col * P.u : W / 2);
   rects.boxes = p.boxes;
   if (M.refused) return rects;
   printAxis(p, P, M);
