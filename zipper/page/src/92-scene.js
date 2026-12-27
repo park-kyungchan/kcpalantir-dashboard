@@ -48,10 +48,12 @@ function fitWindow(S) {
     W = (S.W = S.pan ? Math.max(D.stage[0], Math.floor(hw / s)) : Math.round(hw / s)),
     H = (S.H = S.pan ? Math.max(hw < D.pan.phone ? D.pan.tall : D.stage[1], Math.floor(hh / s)) : Math.round(hh / s));
   S.window = [hw, hh];
-  S.see = Math.min(W, Math.floor(hw / s));
+  S.see = Math.min(W, Math.floor(hw / s)); // how much of the picture the window shows at once
+  S.tall = Math.min(H, Math.floor(hh / s));
   S.slim = S.see < D.pan.slim;
   host0.classList.toggle('slim', S.slim); // no room beside the column: the side notes stand above their text
   el.style.setProperty('--seen', S.see + 'px');
+  el.style.setProperty('--tall', S.tall + 'px');
   el.style.setProperty('--u', unit(W, H));
   el.style.width = W + 'px';
   el.style.height = H + 'px';

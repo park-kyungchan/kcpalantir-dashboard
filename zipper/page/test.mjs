@@ -144,6 +144,12 @@ for (const [name, record] of Object.entries(records)) {
       big
     );
   else if (M.stops.length) check(big.includes('답이 없어') && big.includes('멈춰 있습니다'), name, big);
+  else if (M.holding.length)
+    check(
+      /^주인님의 답을 기다리는 것이 .+ 있습니다$/.test(big) && !list.includes('답이 없어서 멈춘 일은 없습니다</h2>'),
+      name,
+      big
+    );
   else if (M.asks.length) check(big === '주인님의 답이 없어서 멈춘 일은 없습니다', name, big);
   else check(big === '주인님을 기다리는 것이 없습니다', name, big);
   check(

@@ -142,10 +142,13 @@ function askedBy(list) {
 }
 // the sentence on top. The record knows whether a question stops a work, and nothing about any other standstill: only that is said (DESIGN 4).
 // An old record or an unread source speaks no present tense (DESIGN 5)
-function bigOf(M, now) {
+// unread: newer records came and this page could not read them; then the sentence says of when the scene is, and nothing of now
+function bigOf(M, now, unread) {
   if (isOld(M, now)) return ageOf(M.end, now) + ' 전의 모습입니다';
+  if (unread) return when(M.end) + '의 모습입니다';
   if (M.blind.store_heads) return '무엇이 기다리는지 재지 못했습니다';
   if (M.stops.length) return '주인님의 답이 없어 ' + kinds(M.stops.length) + '가 멈춰 있습니다';
+  if (M.holding.length) return '주인님의 답을 기다리는 것이 ' + kinds(M.holding.length) + ' 있습니다';
   if (M.asks.length) return '주인님의 답이 없어서 멈춘 일은 없습니다';
   if (M.blocked.length) return '올라온 물음은 없지만, 묻고 있을 수 있는 Lead가 있습니다';
   if (M.reminders.length) return '여쭌 것은 없고, 적어 둔 알림이 있습니다';
@@ -256,7 +259,7 @@ function livingLine(M, now, o) {
   return '';
 }
 // writing: a new record is on its way; rests: until when none is written
-// o: given = answers that he has copied, did = what he has tried, trouble = why no new record came, snapshot = this page never renews itself
+// o: given = answers that he has copied, did = what he has tried, trouble = why no new record came, unread = why the newer one could not be read, snapshot = this page never renews itself
 function headOf(M, now, o) {
   const old = isOld(M, now),
     at = old ? M.end : now,
@@ -264,9 +267,9 @@ function headOf(M, now, o) {
     facts = factsOf(M, now, given);
   return {
     old,
-    big: bigOf(M, now),
-    sub: subOf(M, now),
-    says: old || !!M.blind.store_heads, // the small line under the sentence is printed only when it has to take something back
+    big: bigOf(M, now, o.unread),
+    sub: o.unread ? UNREAD[o.unread] + ' 그때: ' + countLine(M) : subOf(M, now),
+    says: old || !!o.unread || !!M.blind.store_heads, // the small line under the sentence is printed only when it has to take something back
     asks: M.stops.map((q, i) => ({
       q,
       word: M.stops.length > 1 ? ['먼저', '그다음', '그리고'][i] || '또' : '',
@@ -287,6 +290,10 @@ function headOf(M, now, o) {
             : ageOf(M.end, now) + ' 전에 적혔습니다')
   };
 }
+const UNREAD = {
+  form: '그 뒤의 기록은 이 화면이 모르는 형식이라 읽지 못합니다. 화면을 고쳐야 합니다.',
+  broken: '그 뒤에 온 기록은 깨져 있어 읽지 못했습니다. 다음 기록이 오면 다시 읽습니다.'
+};
 const REFUSAL = {
   none: () => '아직 첫 기록을 받지 못했습니다. 받으면 스스로 그립니다.',
   form: (d) => '이 화면이 모르는 형식으로 적힌 기록입니다 (' + d + '). 화면을 새 형식에 맞추어 고쳐야 합니다.',

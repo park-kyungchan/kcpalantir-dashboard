@@ -89,6 +89,10 @@
   transform: none;
   text-shadow: inherit;
 }
+/* on a phone the hint ends where the window ends */
+.slim .f-zip.reading .vo .b {
+  max-width: calc(var(--seen) / 2 - var(--half, 50px) - 24px);
+}
 .f-zip :focus {
   outline: none;
 }
@@ -147,7 +151,8 @@
 }
 .f-zip .read {
   position: absolute;
-  inset: 0;
+  inset: 0 0 auto;
+  height: var(--tall);
   pointer-events: none;
 }
 .f-zip .read[hidden] {
@@ -164,6 +169,7 @@
   user-select: text;
   -webkit-user-select: text;
   touch-action: pan-y;
+  overscroll-behavior: contain;
 }
 .f-zip .scroll::-webkit-scrollbar {
   display: none;

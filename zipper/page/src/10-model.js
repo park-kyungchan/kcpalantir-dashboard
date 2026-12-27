@@ -94,9 +94,15 @@ function titleOfWait(q, work, t) {
   if (q.kind === 'interview') return of + '인터뷰 라운드 ' + (q.round == null ? '' : q.round + '의 ') + '답';
   return of + { question: '글이 없는 물음', act: '직접 하실 일', reminder: '글이 없는 알림' }[q.kind];
 }
+// a question that the store ties to no work, whose words name the Lead who takes the answer: when that Lead leads one single work, it hangs there
+function workOfWords(t, q, works) {
+  if (!t || !t.to || q.stops) return null;
+  const l = works.filter((w) => !w.closed && w.leads[0] && roleOf(w.leads[0].name) === t.to);
+  return l.length === 1 ? l[0] : null;
+}
 function waitOfRecord(q, r, works, words) {
   const t = words[q.id] || null,
-    work = q.work == null ? null : works[q.work],
+    work = q.work == null ? workOfWords(t, q, works) : works[q.work],
     title = titleOfWait(q, work, t);
   return {
     id: q.id,
@@ -170,6 +176,7 @@ function buildModel(r, texts, words, wish) {
     stops,
     asks: waits.filter((q) => !q.stops && q.kind !== 'reminder'),
     reminders: waits.filter((q) => q.kind === 'reminder'),
+    holding: waits.filter((q) => !q.stops && q.kind !== 'reminder' && q.text && q.text.holds), // no work stands still, but something waits
     blocked: blind.panes ? [] : r.leads.filter((l) => l.state === 'blocked'),
     leads: r.leads,
     start: ms(r.window.from),
@@ -205,6 +212,7 @@ const emptyModel = (refused) => ({
   waits: [],
   stops: [],
   asks: [],
+  holding: [],
   reminders: [],
   blocked: [],
   leads: [],

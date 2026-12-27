@@ -134,8 +134,10 @@ function makeFeed(S, ctx) {
     // a record that cannot be read never takes away the last one that could: the scene stays, grows old, and says why
     if (!x.ok && S.record) {
       S.trouble = x.why === 'form' ? '새 기록의 형식을 이 화면이 모름' : '새 기록이 온전하지 않음';
+      S.unread = x.why === 'form' ? 'form' : 'broken';
       return false;
     }
+    if (x.ok) S.unread = '';
     if (x.ok && S.record && ms(x.r.made_at) <= S.M.end && !told) return false;
     if (S.reading && S.reading.q && x.ok && !x.r.waits.some((q) => q.id === S.reading.q.id)) S.answered();
     if (busy()) S.late = x;
@@ -161,6 +163,7 @@ function makeFeed(S, ctx) {
           given: S.mem.get('given'),
           did: S.did(),
           trouble: S.trouble,
+          unread: S.unread,
           writing: S.writing,
           rests: S.rests,
           snapshot: S.snapshot
@@ -169,9 +172,12 @@ function makeFeed(S, ctx) {
   S.printedHead = () => foldHead(S.head(), S.see, unit(S.W, S.H) * D.sizes[S.wish.size].cloth);
   S.lookAtClock = () => {
     if (busy() || !S.W) return;
-    const old = S.wasOld;
-    S.wasOld = S.head().old;
-    if (old !== undefined && old !== S.wasOld) return build(S);
+    const old = S.wasOld,
+      said = S.didSay,
+      h = S.head();
+    S.wasOld = h.old;
+    S.didSay = h.says; // one line more on top: the zips below make room for it
+    if (old !== undefined && (old !== h.old || said !== h.says)) return build(S);
     if (S.wasOld && bleached(dress(sampleOf(S.wish)), bleach(S.M, CLOCK())).cloth !== S.dress.cloth) wear(S);
     if (toldBy(S, S.head()) !== S.told) S.print();
   };

@@ -44,7 +44,9 @@ function listWaits(S, now) {
   let h = '';
   const part = (title, l) =>
     l.length ? '<h2>' + title + '</h2><ul>' + l.map((q) => listWait(S, q, now)).join('') + '</ul>' : '';
-  h += part('멈춘 채로 주인님을 기다리는 것', M.stops) + part('여쭌 것. 답이 없어서 멈춘 일은 없습니다', M.asks);
+  h +=
+    part('멈춘 채로 주인님을 기다리는 것', M.stops) +
+    part(M.holding.length ? '여쭌 것' : '여쭌 것. 답이 없어서 멈춘 일은 없습니다', M.asks);
   if (M.blocked.length)
     h +=
       '<h2>터미널에서 묻고 있을 수 있는 Lead</h2><ul>' +

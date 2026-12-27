@@ -15,9 +15,11 @@ function makeRead(S) {
     back = null,
     tape = null;
   const eyeHalf = () => Math.min(D.eye.max, S.W * D.eye.half);
+  // where the window ends below: on a phone the picture is taller than the window, but what he reads and answers stands in the window
+  const low = () => S.H / 2 - S.tall;
   function target(foot) {
     const s = 260;
-    return { a: 0, bend: 0, bx: 0, by: -S.H / 2 + foot - s, S: s, L: s + S.H + 700 };
+    return { a: 0, bend: 0, bx: 0, by: low() + foot - s, S: s, L: s + S.H + 700 };
   }
   function go(z, foot, body, mode) {
     if (run || (R && R.z !== z)) return;
@@ -152,7 +154,7 @@ function makeRead(S) {
   function shape() {
     const z = R.z,
       pts = [[], []];
-    for (let y = -10; y <= S.H - R.foot + 4; y += 10) {
+    for (let y = -10; y <= S.tall - R.foot + 4; y += 10) {
       const v = S.H / 2 - y - z.by,
         g = Math.max(0, gapAt(z, v) - 24);
       pts[0].push((S.W / 2 - g).toFixed(1) + 'px ' + y + 'px');
@@ -316,7 +318,14 @@ function makeRead(S) {
     art.innerHTML = askWords(S, q, a, back && R.group ? R.group.list.length : 0);
     Object.assign(R, { q, ans: a, moved: false });
     z.pull.say(a.length ? '답' : KIND_KO[q.kind], a.length ? '끝까지 읽으면' : '글은 여기 없음');
-    say(z, a.length ? '아래로 당기면 이어집니다. 끝까지 읽으시면 고르실 답이 나옵니다' : '아래로 당기면 이어집니다');
+    say(
+      z,
+      a.length
+        ? S.slim
+          ? '끝까지 읽으시면 고르실 답이 나옵니다'
+          : '아래로 당기면 이어집니다. 끝까지 읽으시면 고르실 답이 나옵니다'
+        : '아래로 당기면 이어집니다'
+    );
   }
   // questions of one kind: first all of them by their subject, then the one that he presses
   function all() {
@@ -369,7 +378,13 @@ function makeRead(S) {
     n.setAttribute('role', 'status');
     n.textContent =
       '새 기록에는 이 물음이 없습니다. 답이 적혔거나 물음이 거두어진 것입니다. 지퍼를 닫으시면 천에서도 사라집니다.';
-    if (tape) return tape.querySelector('.nt').replaceChildren(n);
+    if (tape) {
+      const b = tape.querySelector('button');
+      tape.querySelector('.nt').replaceChildren(n);
+      b.textContent = '지퍼 닫기';
+      b.onclick = shut;
+      return;
+    }
     art.prepend(n);
     measure();
     if (sc.scrollTop > 4) sc.scrollTop += sc.scrollHeight - old; // the line that he reads stays where it is
@@ -385,12 +400,12 @@ function makeRead(S) {
     if (!R || run || R.mode !== 'ask' || R.out || !R.ans.length || !R.moved) return;
     const n = art.querySelector('section.know');
     const last = n ? n.offsetTop + n.offsetHeight : 0;
-    if (last - 40 - sc.scrollTop > S.H - R.foot - 100) return;
+    if (last - 40 - sc.scrollTop > S.tall - R.foot - 100) return;
     R.out = true;
     const z = R.z,
-      f1 = Math.round(S.H * D.eye.ask),
+      f1 = Math.round(S.tall * D.eye.ask),
       s0 = sc.scrollTop,
-      s1 = Math.max(0, last - 26 - (S.H - f1 - 126)); // the last line that he read stays just above the answers
+      s1 = Math.max(0, last - 26 - (S.tall - f1 - 126)); // the last line that he read stays just above the answers
     z.from = { a: z.a, bend: z.bend, bx: z.bx, by: z.by, S: z.S, L: z.L };
     R.foot = f1;
     R.to = target(f1);
@@ -491,8 +506,8 @@ function makeRead(S) {
     lift.textContent = '지퍼를 ' + ans[0].hint;
     box.appendChild(lift);
     const n = ans.length,
-      foot = -S.H / 2 + R.foot,
-      by = -S.H / 2 + D.eye.base,
+      foot = low() + R.foot,
+      by = low() + D.eye.base,
       sp = Math.min(300, S.W * 0.21, S.see * 0.25);
     ans.forEach((a, i) => {
       const f = n === 1 ? 0 : (i / (n - 1)) * 2 - 1,
