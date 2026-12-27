@@ -1,7 +1,7 @@
 {
  "about": "What each explanation of texts.json rests on: files in force on the server and passages that must still stand in them. Whoever repairs an explanation reads its files again and renews this list (tools: ../LIVE.md).",
  "v": "observatory-sources/v1",
- "checked_at": "2026-12-27T04:56:29Z",
+ "checked_at": "2026-12-27T11:08:48Z",
  "items": [
   {
    "id": "step-request",
@@ -339,14 +339,15 @@
      "passages": [
       "Reading the user's requests, interview, intent, criteria, design, plan, orders, judging results | you, the Brain (Opus 5.6) | server"
      ],
-     "sha256": "8dd81aff3b59acec0499c8eff0001ea7211418278c0e6143b1b59763f7694cbf"
+     "sha256": "bc6996fde5f28c67120befdbc74b8852c12a789e9a5213f710574f65b8786cc3"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/deploy/README.md",
      "passages": [
-      "`ap-merge.timer` (`OnBootSec=1min`, `OnUnitInactiveSec=1min`) runs the dispatcher every minute as the retry after an error"
+      "`ap-merge.timer` (`OnBootSec=1min`, `OnUnitInactiveSec=1min`) runs the dispatcher every minute as the retry after an error",
+      "uploads, verifies, proves, and under an active `v3_host_restore` policy prunes `agy-sessions` (age 1 day)"
      ],
-     "sha256": "c25940051c1024ad1b980258680ffd1d8a82602f44ece0d1b562d56f6d2561a6"
+     "sha256": "76ca7181f673281aed7ed34153aaec1604ec25375f907317431c6666e837bbc9"
     },
     {
      "path": "/root/.agents/runtime-references/BUILD-AND-DELIVERY.md",
@@ -420,14 +421,15 @@
      "passages": [
       "`check_run`, `record_check_run`, `sql_ci_flow` and `sql_waste` say that nothing writes check runs since pull request 958."
      ],
-     "sha256": "ab72b5730203c8749e3cc4bc34f99d9bf5ba0818575f89307d41577ec975858a"
+     "sha256": "6bf45e0999f7b9a105a4fe89476e66f340c33b472b2d2ddcd2045b3fe72f5ca3"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/ci.md",
      "passages": [
-      "With `run_rust=false`, `lint` runs `./check content --jobs 4` once and `python`, `python-pg`, `test` and `engine-tree` are skipped."
+      "With `run_rust=false`, `lint` runs `./check shell --jobs 4` once",
+      "`python` still runs as two matrix jobs"
      ],
-     "sha256": "3957f1854430382c9649a683384f62ca4bbd0c4ca19a09bc373ce9696ad69ae4"
+     "sha256": "60174d06061a0612a76f7b0df90908914d316da952d113c687b019b36fd0f05b"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/merge.md",
@@ -514,6 +516,8 @@
    "ap-dashboard-feed.timer",
    "ap-deliver.service",
    "ap-deliver.timer",
+   "ap-disk-auto-prune.service",
+   "ap-disk-auto-prune.timer",
    "ap-disk-series.service",
    "ap-disk-series.timer",
    "ap-door.service",
@@ -526,6 +530,7 @@
    "ap-merge.service",
    "ap-merge.timer",
    "ap-merge@.service",
+   "ap-observatory-page.service",
    "ap-observatory-record.service",
    "ap-observatory-record.timer",
    "ap-pc-memory.service",
