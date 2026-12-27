@@ -183,6 +183,11 @@ function makeKeys(S) {
   hem.innerHTML = '<button type="button">글로 보기 <kbd>L</kbd></button>';
   hem.firstChild.onclick = () => S.list();
   el.appendChild(hem);
+  // the button lies over its printed words: k = right end and baseline, as printHead returns them
+  S.placeKey = (k) => {
+    hem.style.left = S.W / 2 + k.x + 'px';
+    hem.style.top = S.H / 2 - k.y - 15 * S.zs.plan.k + 'px';
+  };
   S.flipSound = () => {
     S.setWish({ sound: S.wish.sound ? 0 : 1 });
     S.sound(!!S.wish.sound);

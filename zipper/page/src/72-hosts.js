@@ -192,6 +192,46 @@ function gateWords(S) {
       P(S, t.note)
   );
 }
+// how fast and how smooth the road to the original is: measured outside this record, so it may be missing
+function roadWords(M) {
+  const r = M.r.road,
+    l = [];
+  if (r && r.check_s != null)
+    l.push(
+      '검사 한 번에 보통 ' +
+        (r.check_s < 90 ? r.check_s + '초' : Math.round(r.check_s / 60) + '분') +
+        ' 걸립니다.' +
+        (r.check_since ? ' ' + dayOf(ms(r.check_since)) + '부터 이 빠르기입니다.' : '')
+    );
+  else l.push('검사 한 번에 얼마나 걸리는지는 재지 않았습니다.');
+  if (r && r.looks) l.push('처음 받은 검토 ' + r.looks + '건 가운데 ' + r.repairs + '건은 고쳐서 다시 내야 했습니다.');
+  return sec('<i>합치는 길</i>', stampOf(M), l.map((x) => '<p>' + esc(x) + '</p>').join(''));
+}
+// what came to this host after the texts were written: counted, never guessed at
+function strangers(M) {
+  const u = M.r.unexplained;
+  if (!u) return '';
+  const l = [
+    [u.units, 'service와 timer'],
+    [u.workflows, 'GitHub의 workflow']
+  ].filter((x) => x[0] > 0);
+  return l.length
+    ? sec(
+        '<i>설명이 없는 것</i>',
+        stampOf(M),
+        l
+          .map(
+            (x) =>
+              '<p>이 화면의 글을 쓴 뒤에 생긴 ' +
+              x[1] +
+              '가 ' +
+              x[0] +
+              '개 있습니다. 무엇인지는 아직 적지 않았습니다.</p>'
+          )
+          .join('')
+      )
+    : '';
+}
 // what stands in an opened machine: first what was measured, then what stays true of it
 function hostWords(S, id) {
   seen = new Set();
@@ -211,6 +251,10 @@ function hostWords(S, id) {
   if (h && h.more.length > 1) o += sec('<i>열린 경고</i>', '', h.more.map((x) => '<p>' + esc(x) + '</p>').join(''));
   if (id === 'server' && diskLine(M)) o += sec('<i>지나온 값</i>', '', '<p>' + esc(diskLine(M)) + '</p>');
   if (id === 'cloud') o += gateWords(S);
+  if (id === 'server') o += strangers(M);
+  if (id === 'github') o += roadWords(M);
+  const e = explainedPart(S, 'host-' + id);
+  if (e.first) o += e.html;
   [
     ['unwatched', '모르는 것'],
     ['what', '무엇인가'],
@@ -218,6 +262,7 @@ function hostWords(S, id) {
   ].forEach(([k, l]) => {
     if (t[k]) o += sec('<i>' + l + '</i>', '', P(S, t[k]));
   });
+  if (!e.first && t.what) o += e.html;
   if (!t.what) o += sec('', '', '<p>이 곳을 설명하는 글이 아직 없습니다.</p>');
   if (id === 'ontology' && tx.corpus) {
     const [name, one] = tx.corpus.title.split(' · ');

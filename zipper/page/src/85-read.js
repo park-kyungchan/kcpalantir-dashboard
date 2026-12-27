@@ -56,6 +56,7 @@ function makeRead(S) {
       end() {
         shape();
         box.classList.add('on');
+        S.noted('read');
         sc.focus({ preventScroll: true });
       }
     };
@@ -164,7 +165,7 @@ function makeRead(S) {
         'linear-gradient(#000 calc(100% - ' + (R.foot + b) + 'px), transparent calc(100% - ' + (R.foot + a) + 'px))',
       put = (k, v) => ['webkitMask' + k, 'mask' + k].forEach((n) => (sc.style[n] = v));
     put('Image', fade(60, 122) + ',' + fade(130, 170));
-    put('Size', '660px 100%, 100% 100%');
+    put('Size', Math.min(660, S.see) + 'px 100%, 100% 100%');
     put('Position', '50% 0, 0 0');
     put('Repeat', 'no-repeat');
     sc.style.paddingBottom = R.foot + 170 + 'px';
@@ -358,6 +359,22 @@ function makeRead(S) {
     z.pull.say('Lead', '터미널을 보세요');
     say(z, '아래로 당기면 이어집니다');
   };
+  // a new record no longer holds the question that lies open. The text stays under his eyes and says so; the cloth follows when he closes it
+  S.answered = () => {
+    if (!R || !R.q || R.gone === R.q.id) return;
+    R.gone = R.q.id;
+    const n = document.createElement('p'),
+      old = sc.scrollHeight;
+    n.className = 'gone';
+    n.setAttribute('role', 'status');
+    n.textContent =
+      '새 기록에는 이 물음이 없습니다. 답이 적혔거나 물음이 거두어진 것입니다. 지퍼를 닫으시면 천에서도 사라집니다.';
+    if (tape) return tape.querySelector('.nt').replaceChildren(n);
+    art.prepend(n);
+    measure();
+    if (sc.scrollTop > 4) sc.scrollTop += sc.scrollHeight - old; // the line that he reads stays where it is
+    say(R.z, '이 물음은 새 기록에 없습니다');
+  };
   function say(z, t) {
     z.said = 'own';
     z.tag.querySelector('.b').innerHTML = esc(t);
@@ -394,6 +411,7 @@ function makeRead(S) {
         shape();
         sc.scrollTop = s1;
         makeLegs(z, R.q, R.ans);
+        S.noted('answers');
       }
     };
     S.dirt(7);
@@ -475,7 +493,7 @@ function makeRead(S) {
     const n = ans.length,
       foot = -S.H / 2 + R.foot,
       by = -S.H / 2 + D.eye.base,
-      sp = Math.min(300, S.W * 0.21);
+      sp = Math.min(300, S.W * 0.21, S.see * 0.25);
     ans.forEach((a, i) => {
       const f = n === 1 ? 0 : (i / (n - 1)) * 2 - 1,
         x0 = f * sp,
@@ -630,6 +648,7 @@ function makeRead(S) {
         m[R.q.id] = { label: a.label, at: Date.now() };
         S.mem.set('given', m);
         S.marks();
+        S.noted('copy');
       }
     });
     S.dirt(7);

@@ -1,0 +1,452 @@
+{
+ "about": "What each explanation of texts.json rests on: files in force on the server and passages that must still stand in them. Whoever repairs an explanation reads its files again and renews this list (tools: ../LIVE.md).",
+ "v": "observatory-sources/v1",
+ "checked_at": "2026-12-27T04:46:00Z",
+ "items": [
+  {
+   "id": "step-request",
+   "files": [
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/request.md",
+     "passages": [
+      "Words read from a record are stored with `words_verified` true, `record` the record's path and `said_at` the line's own time to the second with `Z`.",
+      "before the agent's first tool call it records the human prompt from the hook's input"
+     ]
+    },
+    {
+     "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
+     "passages": [
+      "- **H**: hard to undo: the list of the skill `lead`, step Design."
+     ]
+    },
+    {
+     "path": "/root/.agents/skills/lead/SKILL.md",
+     "passages": [
+      "What a worker, a reviewer, a counsel, or another Lead, the Lead of the whole included, says is a claim. Only the owner's typed words, quoted with their request, bind"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "step-interview",
+   "files": [
+    {
+     "path": "/root/.agents/skills/interview/SKILL.md",
+     "passages": [
+      "Do not ask what a source already answers; show it as a fact that he can correct.",
+      "The one counsel over the whole work also reads the questions: which is missing, which default leans, which one a source already answers.",
+      "At most five questions of a round, those that decide the design, carry `\"first\": true`: the page shows no recommendation there until he has answered, and an unanswered one stays open."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "step-intent",
+   "files": [
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/intent.md",
+     "passages": [
+      "applies `draft_intent` with `intent`, `outcome`, `first_user`, `origin` and the optional `why`, `not_included`, `constraints`",
+      "one criterion of its own when the `statement` of none of them begins with `First use:`",
+      "`confirm` has exactly one of `by` (applies `confirm_intent`, without `expected`) and `delegation` with `reason` (applies `confirm_intent_delegated` under R9 and R10)."
+     ]
+    },
+    {
+     "path": "/root/.agents/AGENTS.md",
+     "passages": [
+      "Before you settle an intent, a design, a plan, a deployment or anything else that affects the whole host, take counsel once over the whole work, not once for each decision, from a fresh Opus 5.6 run"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "step-design",
+   "files": [
+    {
+     "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
+     "passages": [
+      "only for work that is hard to undo, or a frame or contract shared by three or more orders"
+     ]
+    },
+    {
+     "path": "/root/.agents/skills/lead/SKILL.md",
+     "passages": [
+      "One file: the decision stands in the first 30 lines and the rest is as long as its facts and failure cases need.",
+      "A design or a plan that later work rests on is first written by a fresh Opus run from the owner's words and the raw sources"
+     ]
+    },
+    {
+     "path": "/root/.agents/AGENTS.md",
+     "passages": [
+      "Gemini gives no counsel; `agy-print` is for checking facts, not counsel."
+     ]
+    },
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/intent.md",
+     "passages": [
+      "It applies `name_design` with `intent` and `design`"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "step-spec",
+   "files": [
+    {
+     "path": "/root/.agents/skills/lead/SKILL.md",
+     "passages": [
+      "numbered rules in `specs/` of the repository, never in the task directory, each named by a test."
+     ]
+    },
+    {
+     "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
+     "passages": [
+      "All else: spec and code in one pull request.",
+      "He sees what he will notice as cases on the design page, never rule text.",
+      "H: the rules land first, alone, as `[draft]`, before any code is ordered; a fresh Opus 5.6 run that did not write them accepts them."
+     ]
+    },
+    {
+     "path": "/root/.agents/AGENTS.md",
+     "passages": [
+      "The reviewer is always Opus 5.6, in a fresh run that did not write the change"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "step-plan-order",
+   "files": [
+    {
+     "path": "/root/.agents/skills/lead/SKILL.md",
+     "passages": [
+      "with several pull requests one file, `<task directory>/PLAN.md`: their order, the test of each and the way back, shown to him on the same kind of page.",
+      "who uses it first, the test that decides, the files it may change, the way back."
+     ]
+    },
+    {
+     "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
+     "passages": [
+      "| Design, plan | **DESIGN.md** and **PLAN.md** here; the intent names them |"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "step-build",
+   "files": [
+    {
+     "path": "/root/.agents/AGENTS.md",
+     "passages": [
+      "These checkouts can lag, so read a file with `git -C /root/workspace/platforms/<repo> show origin/main:<path>` and edit only in a worktree of your own.",
+      "What a person sees or handles is designed, built, repaired and judged by Opus 5.6 alone (skill `front-end`); no other model takes any part, above all no Gemini."
+     ]
+    },
+    {
+     "path": "/root/.agents/runtime-references/BUILD-AND-DELIVERY.md",
+     "passages": [
+      "Cargo, `./check` and test suites run only this way, because this host has two processors and its provider slows it down when they stay busy."
+     ]
+    },
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/ontology/work.schema.json",
+     "passages": [
+      "One stage of one agent: who ran, on what, how long, how many tokens. start_run, then close_run."
+     ]
+    },
+    {
+     "path": "/root/.agents/skills/lead/SKILL.md",
+     "passages": [
+      "What fails twice is an order cut wrongly: cut it smaller for Helium, and what fails again goes to a fresh Opus."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "step-check-review",
+   "files": [
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/review.md",
+     "passages": [
+      "unless some line after the second line names a location of the form `<path>:<line>`: a path token with a slash or a dot extension, a colon and digits",
+      "`ap review close` accepts `review` as either a complete `review` object id or a plain key string"
+     ]
+    },
+    {
+     "path": "/root/.agents/runtime-references/BUILD-AND-DELIVERY.md",
+     "passages": [
+      "The full suite runs on GitHub as the required check `rust`;"
+     ]
+    },
+    {
+     "path": "/root/.agents/skills/lead/SKILL.md",
+     "passages": [
+      "a fresh Opus 5.6 run that did not write it (effort low, medium or high by complexity)"
+     ]
+    },
+    {
+     "path": "/root/.agents/AGENTS.md",
+     "passages": [
+      "and a guarded change written by Opus also needs the owner's word for that pull request"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "step-merge",
+   "files": [
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/merge.md",
+     "passages": [
+      "one worker, the train, lands the queued merges of a branch one at a time, each on the branch's present tip",
+      "and applies `request_merge` with the pull request's branch name and the role of its caller.",
+      "In mode `up_to_date` the passed required check of the head stands for the candidate tree and no check is started;"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "step-install",
+   "files": [
+    {
+     "path": "/root/.agents/runtime-references/BUILD-AND-DELIVERY.md",
+     "passages": [
+      "After the merge, `ap deliver` installs `ap`, the engine, the schema, `content/` and the host configuration of `lifecycle-platform` without a call from you.",
+      "`academy-platform` is installed by hand with its `scripts/deliver-host.sh`, and `--undo` takes it back."
+     ]
+    },
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/deliver.md",
+     "passages": [
+      "every attempt is an `install` object of the store, the pair is rolled back by the command itself when the installers leave it at no single commit"
+     ]
+    },
+    {
+     "path": "/root/.agents/AGENTS.md",
+     "passages": [
+      "Merged, installed, loaded and used are four different facts, and each needs its own evidence."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "step-first-use",
+   "files": [
+    {
+     "path": "/root/.agents/skills/lead/SKILL.md",
+     "passages": [
+      "Done means that a named person or program used it once and the reading is recorded.",
+      "Who builds a thing neither writes nor judges its criterion"
+     ]
+    },
+    {
+     "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
+     "passages": [
+      "an answer or a use that changes the outcome goes back to 4."
+     ]
+    },
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/ontology/work.schema.json",
+     "passages": [
+      "open (not checked yet), pass, fail, or waived by the user."
+     ]
+    },
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/intent.md",
+     "passages": [
+      "The store's `close_intent` refuses `criterion_not_passed` while this or any other criterion is `open` or `fail`:"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "step-close",
+   "files": [
+    {
+     "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
+     "passages": [
+      "met: each criterion passed with its evidence; retired: no finding left under it"
+     ]
+    },
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/intent.md",
+     "passages": [
+      "`retire` is refused `findings_left` (field `intent`, `after` null, nothing applied) while a finding in the state `open` or `planned` has the intent as its `intent`.",
+      "`close` and `retire` `close_intent` and `retire_intent` with `reason`;"
+     ]
+    },
+    {
+     "path": "/root/.agents/skills/lead/references/forms.md",
+     "passages": [
+      "add `expected` (the command that reads the result, with today's value), `undo` and `due_at`, at most two weeks away."
+     ]
+    },
+    {
+     "path": "/root/.agents/AGENTS.md",
+     "passages": [
+      "Only the user can accept an act that cannot be undone, sign in, pay, or change the goal."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "host-server",
+   "files": [
+    {
+     "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
+     "passages": [
+      "The user's words, intent, criteria, decisions, the next step, holds, verdicts | the store (`ap request`, `ap intent`, `ap status`)"
+     ]
+    },
+    {
+     "path": "/root/.agents/skills/lead/SKILL.md",
+     "passages": [
+      "Reading the user's requests, interview, intent, criteria, design, plan, orders, judging results | you, the Brain (Opus 5.6) | server"
+     ]
+    },
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/deploy/README.md",
+     "passages": [
+      "`ap-merge.timer` (`OnBootSec=1min`, `OnUnitInactiveSec=1min`) runs the dispatcher every minute as the retry after an error"
+     ]
+    },
+    {
+     "path": "/root/.agents/runtime-references/BUILD-AND-DELIVERY.md",
+     "passages": [
+      "Cargo, `./check` and test suites run only this way, because this host has two processors and its provider slows it down when they stay busy."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "host-pc",
+   "files": [
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/check.md",
+     "passages": [
+      "so 7 on the PC of 22 processors, of which a check sees 14 (R48)",
+      "The available memory, in MB rounded down, is `MemAvailable` of `/proc/meminfo` in the remote Linux (WSL on the PC or cloud host)",
+      "the PC answers a probe through `tailscale ssh` with its CPU count, its one-minute load average and its available memory"
+     ]
+    },
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/observatory.md",
+     "passages": [
+      "Nobody watches the PC and the cloud for failures, so both are null, and null is not \"no alert\"."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "host-cloud",
+   "files": [
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/check.md",
+     "passages": [
+      "After its wait, and at once for `pc_held`, `pc_unreachable`, `pc_lost` (R11) and an engine that cannot be renewed (R19), the call goes to the cloud host by R4",
+      "the VM's longest possible single run: 3-hour hard stop plus 10-minute idle stop"
+     ]
+    },
+    {
+     "path": "/root/.agents/skills/lead/SKILL.md",
+     "passages": [
+      "with drawing on gce-checks (hosts.cloud, [BUILD-AND-DELIVERY.md](../../runtime-references/BUILD-AND-DELIVERY.md))"
+     ]
+    },
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/watch.md",
+     "passages": [
+      "`drift` also checks the `ont` binary in the PC checks account (and, when `hosts.cloud` is present in the policy, in the cloud checks account)"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "host-github",
+   "files": [
+    {
+     "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
+     "passages": [
+      "| Spec | `specs/` of the repository |"
+     ]
+    },
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/ontology/README.md",
+     "passages": [
+      "`check_run`, `record_check_run`, `sql_ci_flow` and `sql_waste` say that nothing writes check runs since pull request 958."
+     ]
+    },
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/ci.md",
+     "passages": [
+      "With `run_rust=false`, `lint` runs `./check content --jobs 4` once and `python`, `python-pg`, `test` and `engine-tree` are skipped."
+     ]
+    },
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/merge.md",
+     "passages": [
+      "In mode `up_to_date` the passed required check of the head stands for the candidate tree and no check is started"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "host-ontology",
+   "files": [
+    {
+     "path": "/root/.agents/skills/lead/references/forms.md",
+     "passages": [
+      "objects, links and actions as Palantir means them, not a taxonomy."
+     ]
+    },
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/merge.md",
+     "passages": [
+      "When no source names one (the request, the review, or the unit that R2 carries) the merge is queued without an intent and is not refused"
+     ]
+    },
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/ontology/README.md",
+     "passages": [
+      "source-owned types; actions alone write the Ontology-owned types."
+     ]
+    },
+    {
+     "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
+     "passages": [
+      "| 13 First use | what one real use showed | its criterion in the store | never |"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "host-corpus",
+   "files": [
+    {
+     "path": "/root/.agents/AGENTS.md",
+     "passages": [
+      "start a design or a decision at the corpus: Palantir's for the Ontology and the platform, Anthropic's for agents, context and harnesses.",
+      "Name its `path:line` or what you searched in vain."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "gate",
+   "files": [
+    {
+     "path": "/root/workspace/platforms/lifecycle-platform/deploy/README.md",
+     "passages": [
+      "Lifting the hold (`lift_hold`) requires the owner's word (`grant_owner_word` with `act_class: \"hold_lift\"`)"
+     ]
+    },
+    {
+     "path": "/root/.agents/skills/lead/SKILL.md",
+     "passages": [
+      "An approval counts only for the act and the target it names, comes as a message that the user types, never through a question dialog"
+     ]
+    }
+   ]
+  }
+ ]
+}

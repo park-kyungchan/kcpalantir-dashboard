@@ -32,7 +32,7 @@ function makeScene(S, host) {
 }
 // the window: everything is drawn in a picture of at least 1440 x 800 and scaled down when the window is smaller.
 // Where that would make the words too small to read, the picture stops shrinking and the window becomes a frame that is moved over it (class pan). The zips are always drawn: the text list opens only when he asks for it.
-const leastScale = (hw) => clamp(hw / D.pan.column, D.pan.least, D.pan.scale);
+const leastScale = (hw) => (hw < D.pan.phone ? D.pan.small : D.pan.scale);
 function fitWindow(S) {
   const { el, renderer, sun, host0 } = S,
     fit = () => Math.min(1, host0.clientWidth / D.stage[0], host0.clientHeight / D.stage[1]);
@@ -46,10 +46,11 @@ function fitWindow(S) {
     hh = host0.clientHeight,
     s = (S.k = S.pan ? leastScale(hw) : fit()),
     W = (S.W = S.pan ? Math.max(D.stage[0], Math.floor(hw / s)) : Math.round(hw / s)),
-    H = (S.H = S.pan ? Math.max(D.stage[1], Math.floor(hh / s)) : Math.round(hh / s));
+    H = (S.H = S.pan ? Math.max(hw < D.pan.phone ? D.pan.tall : D.stage[1], Math.floor(hh / s)) : Math.round(hh / s));
   S.window = [hw, hh];
-  host0.classList.toggle('slim', S.pan && hw / s < 930); // no room beside the column: the side notes stand above their text
-  el.style.setProperty('--seen', Math.min(W, Math.floor(hw / s)) + 'px');
+  S.see = Math.min(W, Math.floor(hw / s));
+  host0.classList.toggle('slim', S.see < D.pan.slim); // no room beside the column: the side notes stand above their text
+  el.style.setProperty('--seen', S.see + 'px');
   el.style.setProperty('--u', unit(W, H));
   el.style.width = W + 'px';
   el.style.height = H + 'px';

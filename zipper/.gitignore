@@ -9,5 +9,6 @@ page/pc/out/
 page/pc/site/
 page/pc/*.html
 page/pc/records.json
+page/pc/three-r128.min.js
 # 10 MB of proof fonts for looks: ws-observatory-3d/interview/r5-design/zip/pc/fonts on the server
 page/pc/fonts/

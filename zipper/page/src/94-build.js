@@ -118,11 +118,12 @@ const toldBy = (S, h) =>
     .join('|');
 function printCloth(S) {
   if (S.reading) return;
-  const h = S.head();
+  const h = S.printedHead();
   const rects = drawPrint(S.paper, S.W, S.H, S.zs, S.M, h, S.hosts, S.dress);
   S.boxes = rects.boxes;
   headButtons(S, rects);
   S.told = toldBy(S, h);
+  S.placeKey(rects.key);
   S.printed.needsUpdate = true;
   S.dirt(1);
 }
@@ -178,7 +179,7 @@ function build(S) {
   S.dropRead();
   clearScene(S);
   writeSizes(S);
-  const h = S.head(),
+  const h = S.printedHead(),
     u = unit(S.W, S.H);
   S.hosts = M.refused ? Object.assign([], { band: { r: '' } }) : hostFacts(M, CLOCK());
   S.zs = layZips(M.open, S.W, S.H, {

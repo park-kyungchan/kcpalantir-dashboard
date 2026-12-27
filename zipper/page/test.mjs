@@ -10,7 +10,7 @@ const here = (f) => new URL(f, import.meta.url),
     .map((f) => fs.readFileSync(here('src/' + f), 'utf8'))
     .join(String.fromCharCode(10));
 const names =
-  'readRecord buildModel emptyModel cleanWish WISH codeOf wishOf keyCode headOf headHeight about hintOf standOf rowAt refusedHead bigOf layZips layHosts hostFacts hostWords stepWords askWords groupWords blockedWords answersOf drawPrint listAll stepFacts wholeOf workFacts rollLine rollPlaces dress dyed dyeAt sampleOf bleached contrast apart blend linOf hexOf wearable gapAt unit D STEP MAXZ poseOf homeOf ms when'.split(
+  'explainedPart foldHead readRecord buildModel emptyModel cleanWish WISH codeOf wishOf keyCode headOf headHeight about hintOf standOf rowAt refusedHead bigOf layZips layHosts hostFacts hostWords stepWords askWords groupWords blockedWords answersOf drawPrint listAll stepFacts wholeOf workFacts rollLine rollPlaces dress dyed dyeAt sampleOf bleached contrast apart blend linOf hexOf wearable gapAt unit D STEP MAXZ poseOf homeOf ms when'.split(
     ' '
   );
 const Z = new Function(src + '; return {' + names.join(',') + '};')();
@@ -33,7 +33,8 @@ function stateOf(record, now, wish, W = 1440, H = 844, more = {}) {
   if (!x.ok) return { refused: x };
   const w = Z.cleanWish(wish),
     M = Object.assign(Z.buildModel(x.r, texts, waitTexts.waits, w), { wordsAt: Z.ms(waitTexts.read_at) }),
-    h = Z.headOf(M, now, more),
+    see = more.see || W,
+    h = Z.foldHead(Z.headOf(M, now, more), see, Z.unit(W, H) * D.sizes[w.size].cloth),
     zs = Z.layZips(M.open, W, H, {
       size: w.size,
       head: Z.headHeight(h, W, Z.unit(W, H)),
@@ -428,6 +429,54 @@ for (const [name, record] of Object.entries(records)) {
       );
     }
   out.code = Z.codeOf(w);
+}
+// a phone: the frame shows a part of the picture, and in that part every line of the head is read whole and every wait is reached
+for (const [name, record] of Object.entries(records)) {
+  const W = 1440,
+    H = D.pan.tall;
+  for (const see of [430, 487, 560]) {
+    const S = stateOf(record, clockOf[name] || made + 2 * MIN, null, W, H, { see });
+    if (S.refused) continue;
+    const { rects, boxes } = inkOf(S),
+      foot = Math.min(...rects.map((r) => r.y - (r.h || 0))); // y grows upwards; the frame stands at the left edge at first
+    boxes
+      .filter((b) => b.y > foot && !b.s.startsWith('말아 둔 일')) // the rolls hang on the cloth, not in the head
+      .forEach((b) =>
+        check(
+          b.x >= -W / 2 && b.x + b.w <= see - W / 2,
+          name,
+          see,
+          'the window cuts a line of the head',
+          b.s,
+          Math.round(b.x),
+          Math.round(b.w)
+        )
+      );
+    const shown = rects.flatMap((r) => (r.q ? [r.q.id] : r.group ? r.list.map((q) => q.id) : []));
+    check(rects.some((r) => r.more) || shown.length >= S.M.waits.length, name, see, 'a wait cannot be reached');
+    check(!!rects.key, name, see, 'no way to the list');
+  }
+}
+// an explanation tells whether its sources have changed; without a comparison it says that there was none
+{
+  const r = JSON.parse(JSON.stringify(records.today));
+  r.explained = [
+    { id: 'step-merge', state: 'changed', since: r.made_at },
+    { id: 'host-pc', state: 'missing', since: null },
+    { id: 'step-check-review', state: 'same', since: null }
+  ];
+  const S = stateOf(r, made + 2 * MIN),
+    w = S.M.works[0],
+    words = (i) => Z.stepWords(S, w, i),
+    doubt = '아직 다시 확인하지 않았으니';
+  check(
+    words(8).includes(doubt) && words(8).indexOf(doubt) < words(8).indexOf('여기서 하는 일'),
+    'a changed source is not told first'
+  );
+  check(words(7).includes('확인한 뒤로 그대로'), 'an unchanged source is not told');
+  check(words(0).includes('대조하지 않았습니다'), 'what was not compared looks compared');
+  check(Z.hostWords(S, 'pc').includes('그 자리에 없습니다'), 'a lost source of a machine is not told');
+  [0, 7, 8].forEach((i) => clean(words(i), 'explained', i));
 }
 // the texts: terms known, nothing that must not leave the server, no words that a count must fill
 {

@@ -39,6 +39,8 @@ function makeState(host, ctx) {
     record: null,
     snapshot: !!ctx.snapshot, // the page carries one record, is judged at its time and never renews itself
     late: null,
+    writing: false, // the server is writing a new record for this page
+    rests: null, // until when the server writes none
     trouble: ''
   };
 }
@@ -54,6 +56,7 @@ function makeLoop(S) {
     const gone = S.last ? (t - S.last) / 1000 : 0.016,
       dt = Math.min(0.05, gone), // what hangs on a spring takes small steps
       was = S.dirty;
+    if (S.last) S.frameTook(gone * 1000);
     S.gone = Math.min(1, gone); // what lasts a number of seconds lasts it on a slow machine, too
     S.last = t;
     S.dirty = 0;
@@ -107,10 +110,10 @@ function makeWaking(S) {
 }
 // ---- records
 function makeFeed(S, ctx) {
-  const texts = ctx.texts || {},
-    words = (ctx.waitTexts || {}).waits || {};
-  const model = (r) =>
-    Object.assign(buildModel(r, texts, words, S.wish), { wordsAt: ms((ctx.waitTexts || {}).read_at) });
+  const texts = ctx.texts || {};
+  const baked = ctx.waitTexts || {}; // written by hand with this release; what a Lead wrote since then goes before it
+  let words = baked;
+  const model = (r) => Object.assign(buildModel(r, texts, words.waits || {}, S.wish), { wordsAt: ms(words.read_at) });
   const busy = () => S.reading || S.bookOpen || S.zs.some((z) => z.held != null || z.dragged);
   function show(x) {
     const was = new Map(S.M.works.map((w) => [w.key, w.act ? w.act.at : 0])),
@@ -123,9 +126,18 @@ function makeFeed(S, ctx) {
     if (!first)
       S.dolls.forEach((o) => o.lead && !o.j && o.z.w.act && o.z.w.act.at > (was.get(o.z.w.key) || 0) && S.act(o));
   }
-  S.feed = (raw) => {
-    const x = readRecord(raw);
-    if (x.ok && S.record && ms(x.r.made_at) <= S.M.end) return false;
+  S.feed = (raw, w) => {
+    const x = readRecord(raw),
+      now = w && isObject(w.waits) ? Object.assign({}, baked.waits, w.waits) : null,
+      told = !!now && JSON.stringify(now) !== JSON.stringify(words.waits);
+    if (told) words = { read_at: baked.read_at, waits: now };
+    // a record that cannot be read never takes away the last one that could: the scene stays, grows old, and says why
+    if (!x.ok && S.record) {
+      S.trouble = x.why === 'form' ? '새 기록의 형식을 이 화면이 모름' : '새 기록이 온전하지 않음';
+      return false;
+    }
+    if (x.ok && S.record && ms(x.r.made_at) <= S.M.end && !told) return false;
+    if (S.reading && S.reading.q && x.ok && !x.r.waits.some((q) => q.id === S.reading.q.id)) S.answered();
     if (busy()) S.late = x;
     else show(x);
     return true;
@@ -149,8 +161,12 @@ function makeFeed(S, ctx) {
           given: S.mem.get('given'),
           did: S.did(),
           trouble: S.trouble,
+          writing: S.writing,
+          rests: S.rests,
           snapshot: S.snapshot
         });
+  // the same as it is printed: folded where the window is narrow
+  S.printedHead = () => foldHead(S.head(), S.see, unit(S.W, S.H) * D.sizes[S.wish.size].cloth);
   S.lookAtClock = () => {
     if (busy() || !S.W) return;
     const old = S.wasOld;
@@ -160,29 +176,82 @@ function makeFeed(S, ctx) {
     if (toldBy(S, S.head()) !== S.told) S.print();
   };
 }
-function makeLoader(S, url) {
-  let since = null;
+// Asking for the record wakes the server: it writes a new one when the last is older than two minutes. The answer says so in its head:
+// x-observatory: fresh | writing | resting | failed, x-observatory-until: when it writes again. While it writes, the page asks every few seconds.
+// The words of questions live beside the record (/waits.json), so that a question of today is not mute until the next release
+function makeLoader(S, url, waitsUrl) {
+  let since = null,
+    t = 0,
+    asking = false;
+  const get = (u) => fetch(u, { cache: 'no-store', credentials: 'same-origin' });
+  const next = () => {
+    clearTimeout(t);
+    t = setTimeout(S.load, (S.writing ? D.fresh.writing : D.fresh.load) * 1000);
+  };
+  const lost = (what) => {
+    since = since || Date.now();
+    S.trouble = what + ' · ' + clock(since) + '부터';
+    S.lookAtClock();
+  };
   S.load = async () => {
-    if (document.hidden) return;
+    clearTimeout(t);
+    if (document.hidden || asking) return;
+    asking = true;
     try {
-      const a = await fetch(url, { cache: 'no-store', credentials: 'same-origin' });
+      const a = await get(url + S.seenNote());
       if (!a.ok) throw new Error('answer ' + a.status);
-      const raw = await a.json();
+      const says = a.headers.get('x-observatory') || '',
+        raw = await a.json(),
+        words = waitsUrl
+          ? await get(waitsUrl)
+              .then((b) => (b.ok ? b.json() : null))
+              .catch(() => null)
+          : null;
       if (!F || F.S !== S) return;
-      since = null;
-      S.trouble = '';
-      if (!S.feed(raw)) S.lookAtClock();
+      S.writing = says === 'writing';
+      S.rests = says === 'resting' ? a.headers.get('x-observatory-until') || 'open' : null;
+      if (says === 'failed') lost('새 기록을 적지 못함');
+      else {
+        since = null;
+        S.trouble = '';
+      }
+      if (!S.feed(raw, words)) S.lookAtClock();
     } catch (e) {
       if (!F || F.S !== S) return;
-      since = since || Date.now();
-      S.trouble = '새 기록을 가져오지 못함 · ' + clock(since) + '부터. 새로 고쳐 보세요';
-      S.lookAtClock();
+      S.writing = false;
+      lost('서버에 닿지 못함');
+    } finally {
+      asking = false;
+      if (F && F.S === S) next();
     }
   };
-  const t = setInterval(S.load, D.fresh.load * 1000);
-  S.off.push(() => clearInterval(t));
+  S.off.push(() => clearTimeout(t));
   S.on(document, 'visibilitychange', S.load);
   S.load();
+}
+// ---- the first use proves itself: how large the window is, whether a finger moved the frame and drew a label, whether a text was opened and an answer copied, and how long a frame takes while something moves.
+// It travels in the query of the next request to his own server and nowhere else; the book of samples says so
+function makeSeen(S) {
+  const did = new Set(),
+    took = [];
+  let sent = '';
+  S.noted = (what) => did.add(what);
+  S.frameTook = (ms) => ms < 1000 && took.push(ms) > 240 && took.shift();
+  S.seenNote = () => {
+    const l = took.slice().sort((a, b) => a - b),
+      q = new URLSearchParams({
+        w: innerWidth,
+        h: innerHeight,
+        touch: navigator.maxTouchPoints > 0 ? 1 : 0,
+        did: [...did].sort().join('.'),
+        ms: l.length > 30 ? Math.round(l[l.length >> 1]) : ''
+      }).toString();
+    if (q === sent) return '';
+    sent = q;
+    return '?' + q;
+  };
+  S.on(S.host0, 'scroll', () => S.finger && S.noted('pan'), { passive: true });
+  S.on(S.host0, 'pointerdown', (e) => (S.finger = e.pointerType === 'touch'), { capture: true, passive: true });
 }
 // ---- his choices, and what he has tried once: the line on the cloth that tells of it goes then
 function makeWishes(S) {
@@ -191,6 +260,7 @@ function makeWishes(S) {
   S.tried = (what) => {
     if (did[what]) return;
     did[what] = 1;
+    S.noted(what);
     S.mem.set('did', did);
     if (!S.reading) S.print();
   };
@@ -242,6 +312,7 @@ function mount(host, ctx) {
   makeLoop(S);
   makeWaking(S);
   makeWishes(S);
+  makeSeen(S);
   makeFeed(S, ctx);
   S.print = () => printCloth(S);
   S.marks = () => markGiven(S);
@@ -256,7 +327,7 @@ function mount(host, ctx) {
   if (ctx.record !== undefined) S.feed(ctx.record);
   if (fitWindow(S)) build(S);
   watchWindow(S, host);
-  if (ctx.url) makeLoader(S, ctx.url);
+  if (ctx.url) makeLoader(S, ctx.url, ctx.waitsUrl);
   const t = setInterval(S.lookAtClock, D.fresh.look * 1000);
   S.off.push(() => clearInterval(t));
   loadFonts(S);

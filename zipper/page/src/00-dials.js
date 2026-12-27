@@ -1,7 +1,7 @@
 // DIALS: every colour, size and time of the form stands here and nowhere else.
 const D = {
   stage: [1440, 800], // smaller windows show the same picture scaled down, but not below D.pan
-  pan: { scale: 0.7, least: 0.56, column: 690 }, // the picture is never drawn smaller than scale; a narrow window may go down to least, so that a column of text (px) fits in it
+  pan: { scale: 0.7, small: 0.8, phone: 700, tall: 1180, slim: 930 }, // the picture is never drawn smaller than scale. In a window narrower than phone (px) it is drawn at small and is tall (px) high, so that a finger finds what it presses; where less than slim (px of the picture) can be seen at once, sentences are folded and side notes stand above their text
   // the samples of the book. cloth = outside, lining = inside; signal and print only where the first choice of 05-colour.js is not wanted.
   // Everything else (type, ink, signal, type on the signal) is computed there, so that each text can be read on each cloth.
   samples: [
@@ -92,7 +92,7 @@ const D = {
   time: { open: 0.46, close: 0.38, back: 0.5, legs: 0.55, turn: 0.95, glide: 7, touch: 1.8, act: 4.5 },
   // legs: how long the answers take to come out; turn: the cloth covered by another; glide: how fast a zip slides to a new place;
   // touch, act: seconds that a doll moves after his hand, after a new act
-  fresh: { old: 10, load: 60, look: 20, fade: [10, 720] }, // old: minutes after which the age is the largest thing; load, look: seconds between two loads, two looks at the clock; fade: minutes at which the cloth begins to bleach and is bleached
+  fresh: { old: 10, load: 60, writing: 3, look: 20, fade: [10, 720] }, // old: minutes after which the age is the largest thing; load, look: seconds between two loads, two looks at the clock; fade: minutes at which the cloth begins to bleach and is bleached
   open: 10, // most zips on the cloth
   // which open alert is named first on top. The record holds no severity, only codes: this order is a choice of the page
   grave: ['services', 'transcripts', 'bypass', 'storage', 'host', 'checks', 'holds', 'accounts', 'other'],

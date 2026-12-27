@@ -110,7 +110,11 @@ function askWords(S, q, ans, of) {
     h +
     part(
       '이 글은',
-      '<p>' + when(S.M.wordsAt) + '에 store를 읽고 손으로 적은 것입니다. 그 뒤에 바뀐 것은 여기에 없습니다.</p>'
+      '<p>' +
+        (t.at
+          ? when(ms(t.at)) + '에 이 물음을 낸 Lead가 적은 것입니다.'
+          : when(S.M.wordsAt) + '에 store를 읽고 손으로 적은 것입니다.') +
+        ' 그 뒤에 바뀐 것은 여기에 없습니다.</p>'
     ) +
     part('답이 없으면', P(S, t.silent), 'know')
   );

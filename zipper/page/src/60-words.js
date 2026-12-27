@@ -138,7 +138,28 @@ function alwaysPart(S, i, ts) {
   const parts = arr(ts && ts.parts).map((p, n) =>
     sec(n ? '' : '<i>이 단계는</i>어느 일에서나 같습니다', proofOf(p.t), '<h3>' + rich(S, p.h) + '</h3>' + P(S, p.t))
   );
-  return whole + parts.join('');
+  const e = explainedPart(S, 'step-' + STEP[i].toLowerCase().replace(/[^a-z]+/g, '-'));
+  return whole + (e.first ? e.html : '') + parts.join('') + (e.first ? '' : e.html);
+}
+// whether the sources of an explanation (text/sources.json) have changed since somebody compared the two. The record tells it; without it nothing was compared
+function explainedPart(S, id) {
+  const x = arr(S.M.r && S.M.r.explained).find((e) => e.id === id),
+    say = {
+      same: '이 설명이 기대는 원본은 설명을 확인한 뒤로 그대로입니다.',
+      kept: '이 설명이 기대는 원본이 고쳐졌지만, 근거로 삼은 문장은 그대로 있습니다.',
+      changed: '이 설명이 기대는 원본이 바뀌었습니다. 설명은 아직 다시 확인하지 않았으니, 지금과 다를 수 있습니다.',
+      missing: '이 설명이 기대던 원본이 그 자리에 없습니다. 지금도 맞는지 모릅니다.'
+    }[x && x.state],
+    since = x && x.since && x.state !== 'same' ? '<p class="when">' + when(ms(x.since)) + '에 바뀜</p>' : '';
+  return {
+    first: !!x && (x.state === 'changed' || x.state === 'missing'), // a doubt is read before the text it is about
+    html: sec(
+      '<i>이 설명은</i>',
+      '',
+      '<p>' + (say || '지금의 원본과 맞는지 대조하지 않았습니다.') + '</p>' + since,
+      'aged'
+    )
+  };
 }
 function stepNav(i) {
   const b = (k, t) => '<button type="button" data-go="' + k + '">' + esc(STEP[k]) + '<small>' + t + '</small></button>';

@@ -248,6 +248,14 @@ const hintOf = (did) =>
       : did.press
         ? '이름표를 당겨 보세요'
         : '이름표는 당기고, 일의 이름은 눌러 보세요';
+// a new record is being written because this page asked for it, or none is written for a while
+function livingLine(M, now, o) {
+  if (o.writing) return '새 기록을 적는 중, 20초쯤 걸립니다';
+  if (o.rests)
+    return ms(o.rests) > now ? when(ms(o.rests)) + '까지 새로 적지 않습니다' : '지금은 새로 적지 않는 시간입니다';
+  return '';
+}
+// writing: a new record is on its way; rests: until when none is written
 // o: given = answers that he has copied, did = what he has tried, trouble = why no new record came, snapshot = this page never renews itself
 function headOf(M, now, o) {
   const old = isOld(M, now),
@@ -271,6 +279,7 @@ function headOf(M, now, o) {
     time2: o.snapshot
       ? '이 화면은 스스로 새로워지지 않습니다'
       : o.trouble ||
+        livingLine(M, now, o) ||
         (old
           ? '새 기록이 오지 않았습니다'
           : ageOf(M.end, now) === '0분'
@@ -299,11 +308,93 @@ const refusedHead = (no) => ({
 const HANGUL = String.fromCharCode(0x1100);
 const about = (s, px) =>
   [...s].reduce((n, c) => n + (c > HANGUL ? 0.99 : /[ ·.,:]/.test(c) ? 0.3 : /[A-Z]/.test(c) ? 0.72 : 0.58), 0) * px;
+// the words of s in as few lines as fit into room, and these as even as they can be
+function foldLines(s, px, room) {
+  // a name longer than the room is parted after its hyphens, nothing else is
+  const words = s
+    .split(' ')
+    .flatMap((w) => (about(w, px) > room ? w.split(/(?<=-)/) : [w]).map((t, i) => [t, i ? '' : ' ']));
+  const into = (r) =>
+    words.reduce(
+      (o, [w, gap]) => {
+        const t = o[o.length - 1] ? o[o.length - 1] + gap + w : w;
+        if (o[o.length - 1] && about(t, px) > r) o.push(w);
+        else o[o.length - 1] = t;
+        return o;
+      },
+      ['']
+    );
+  let best = into(room);
+  const n = best.length;
+  for (let r = room - px / 2; r > px * 3; r -= px / 2) {
+    const o = into(r);
+    if (o.length > n || o.some((l) => about(l, px) > r)) break;
+    best = o;
+  }
+  return best;
+}
+// see: how much of the picture the window shows at once, in px of the picture; fu: what a size of type is multiplied with.
+// In a narrow window every sentence of the head is folded, so that it is read without moving the frame. The words stay the same
+function foldHead(h, see, fu) {
+  h.see = see;
+  h.slim = see < D.pan.slim;
+  if (!h.slim) return h;
+  const Z = D.type.size,
+    room = see - D.plan.edge - 22,
+    fold = (s, px) => foldLines(s, px * fu, room);
+  h.bigs = fold(h.big, h.old ? HEAD.oldSlim : Z.head);
+  h.subs = h.says && h.sub ? fold(h.sub, Z.note) : [];
+  h.asks.forEach((a, i) => (a.ls = fold([a.word, a.title].filter(Boolean).join(' '), i ? Z.next : Z.first)));
+  h.facts.forEach((f) => (f.ls = fold(f.t, Z.know)));
+  return h;
+}
 // how high the sentence and everything under it stands, in px of a 1440 window (70-print.js prints it in the same steps)
 // the button for the list stands at the right edge: so much of the first line stays free for it
 const HEAD_FREE = 130;
-const HEAD = { big: 50, age: 66, sub: 25, first: 36, line: 29, row: 27, rest: 20 };
+// slim: the folded head. time = the age of the record, two rows; gap = air between what can be pressed; tab = one row of ribbons, high enough for a finger
+const HEAD = {
+  big: 50,
+  age: 66,
+  sub: 25,
+  first: 36,
+  line: 29,
+  row: 27,
+  rest: 20,
+  oldSlim: 50,
+  time: 21,
+  gap: 13,
+  tab: 42,
+  tabs: 4
+};
+const slimHeight = (h, u) => {
+  const row = tabRows(h, u);
+  return (
+    h.bigs.length * HEAD.big +
+    h.subs.length * HEAD.time +
+    2 * HEAD.time +
+    HEAD.gap +
+    h.asks.slice(0, 3).reduce((s, a) => s + (a.ls.length + 1) * HEAD.line + HEAD.gap, 0) +
+    h.facts.reduce((s, f) => s + f.ls.length * HEAD.line + HEAD.gap, 0) +
+    row * HEAD.tab +
+    HEAD.rest
+  );
+};
+const tabRows = (h, u) => {
+  let n = h.tabs.length ? 1 : 0,
+    x = 0;
+  h.tabs.forEach((t) => {
+    const w = about(t.t, D.type.size.tab * u) + 38 * u;
+    if (x && x + w > h.see - D.plan.edge - 22) {
+      n++;
+      x = 0;
+    }
+    x += w;
+  });
+  return Math.min(HEAD.tabs, n);
+};
 function headHeight(h, W, u) {
+  if (h.slim) return slimHeight(h, u);
+  W = h.see || W;
   const rows = (l, px, pad, free) => {
     let n = l.length ? 1 : 0,
       x = 0;

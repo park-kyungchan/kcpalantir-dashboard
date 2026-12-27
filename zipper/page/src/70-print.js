@@ -145,7 +145,8 @@ function printRibbon(p, P, x, y, mark) {
   else if (mark === 'note') p.shape(pts, false, 0, 0.9);
   else p.text('?', x + a / 2, y, p.font(900, 17), 0, 1, 'center');
 }
-function printTabs(p, P, X, y, W, tabs) {
+// end: how far to the right a row may go; step, rows: height and number of the rows
+function printTabs(p, P, X, y, end, tabs, step, rows) {
   const f = p.font(700, D.type.size.tab),
     k = P.k,
     rects = [];
@@ -155,16 +156,17 @@ function printTabs(p, P, X, y, W, tabs) {
     const t = tabs[i],
       w = p.wide(t.t, f) + (t.hint ? 0 : 14 * k),
       left = tabs.length - i,
-      last = row === 1 && left > 1 && x + w + 150 * k > W / 2 - 34;
-    if (last) {
-      const s = '그 밖에 ' + left + '가지는 글로 보기';
-      rects.push({ more: true, t: s, x, y: y + 17 * k, w: p.text(s, x, y, f, 0, 1), h: 25 * k });
-      break;
-    }
-    if (x + w > W / 2 - 34 && !row) {
-      row = 1;
+      s = '그 밖에 ' + left + '가지는 글로 보기',
+      turn = x > X && x + w > end && row < rows - 1;
+    if (turn) {
+      row++;
       x = X;
-      y -= HEAD.row * k;
+      y -= step * k;
+    }
+    if (row === rows - 1 && left > 1 && x + w + 23 * k + p.wide(s, f) > end) {
+      // the way to the others keeps its room
+      rects.push({ more: true, t: s, x, y: y + (step / 2 + 4) * k, w: p.text(s, x, y, f, 0, 1), h: (step - 2) * k });
+      break;
     }
     if (t.hint) {
       p.text(t.t, x, y, f, 0, 0.9);
@@ -172,7 +174,7 @@ function printTabs(p, P, X, y, W, tabs) {
     }
     printRibbon(p, P, x, y, t.mark);
     p.text(t.t, x + 14 * k, y, f, 0, t.mark === 'note' ? 0.9 : 1);
-    rects.push(Object.assign({ x: x - 3 * k, y: y + 17 * k, w: w + 6 * k, h: 25 * k }, t));
+    rects.push(Object.assign({ x: x - 3 * k, y: y + (step / 2 + 4) * k, w: w + 6 * k, h: (step - 2) * k }, t));
     x += w + 23 * k;
   }
   return rects;
@@ -194,7 +196,7 @@ function printSeam(p, P, x, y, w) {
     );
 }
 // what he has to know in the first seconds: on a patch of signal colour what is overdue, beside it the alerts and what was not read
-function printFacts(p, P, X, y, W, facts) {
+function printFacts(p, P, X, y, end, facts) {
   const Z = D.type.size,
     k = P.k,
     rects = [];
@@ -203,7 +205,7 @@ function printFacts(p, P, X, y, W, facts) {
     const f = p.font(o.late ? 900 : 700, Z.know),
       pad = o.late ? 10 * k : 0,
       w = p.wide(o.t, f) + pad * 2;
-    if (x > X && x + w > W / 2 - 34 - HEAD_FREE * k) {
+    if (x > X && x + w > end - HEAD_FREE * k) {
       x = X;
       y -= HEAD.line * k;
     }
@@ -235,13 +237,67 @@ function printKey(p, P, right, y) {
   );
   p.text('글로 보기', right - w - 8 * k, y, p.font(700, D.type.size.tab), 0, 1, 'right');
 }
+// lines that belong together and are pressed as one; on a patch of the signal colour when they press him
+function printBlock(p, P, X, y, ls, loud) {
+  const k = P.k,
+    pad = loud ? 10 * k : 0,
+    w = Math.max(...ls.map((l) => p.wide(l.t, l.f))),
+    h = ls.length * HEAD.line * k;
+  if (loud) p.patch(X - 1, y + 21 * k, w + pad * 2 + 2, h);
+  p.sig = !!loud;
+  ls.forEach((l, i) => p.text(l.t, X + pad, y - i * HEAD.line * k, l.f, 0, 1));
+  p.sig = false;
+  return { x: X - 2, y: y + 21 * k, w: w + pad * 2 + 4, h };
+}
+// the head of a narrow window: the same words, folded, one under the other. The age of the record stands right under the sentence, because the right edge cannot be seen
+function printSlim(p, P, W, H, h) {
+  const Z = D.type.size,
+    X = P.x,
+    k = P.k,
+    end = -W / 2 + h.see - 22,
+    rects = [],
+    line = (t, dy, wt, px) => p.fit(t, X + 1, (y -= dy * k), wt, px, end - X, 0, 1);
+  let y = H / 2;
+  p.c.letterSpacing = -1.4 * p.k + 'px';
+  h.bigs.forEach((t) => p.fit(t, X, (y -= HEAD.big * k), 900, h.old ? HEAD.oldSlim : Z.head, end - X, 0, 1));
+  p.c.letterSpacing = '0px';
+  y -= 6 * k;
+  h.subs.forEach((t) => line(t, HEAD.time, 600, Z.note));
+  p.fit(h.time, X + 1, (y -= HEAD.time * k), 700, Z.note, end - X - HEAD_FREE * k, 0, 1);
+  rects.key = { x: end, y: y - 8 * k };
+  printKey(p, P, end, rects.key.y);
+  p.fit(h.time2, X + 1, (y -= HEAD.time * k), 600, Z.note, end - X - HEAD_FREE * k, 0, 0.97);
+  y -= (HEAD.gap + HEAD.line - 8) * k;
+  const block = (ls, loud, o) => {
+    rects.push(Object.assign(printBlock(p, P, X, y, ls, loud), o));
+    y -= (ls.length * HEAD.line + HEAD.gap) * k;
+  };
+  h.asks.slice(0, 3).forEach((a, i) => {
+    const f = p.font(900, i ? Z.next : Z.first);
+    block(a.ls.map((t) => ({ t, f })).concat({ t: a.till, f: p.font(600, Z.next - 2) }), !i, { q: a.q });
+  });
+  h.facts.forEach((o) => {
+    const f = p.font(o.late ? 900 : 700, Z.know);
+    if (!o.late) o.ls.forEach((t, i) => printSeam(p, P, X, y - (i * HEAD.line + 6) * k, p.wide(t, f)));
+    block(
+      o.ls.map((t) => ({ t, f })),
+      o.late,
+      o
+    );
+  });
+  return Object.assign(rects.concat(printTabs(p, P, X, y - 2 * k, end, h.tabs, HEAD.tab, HEAD.tabs)), {
+    key: rects.key
+  });
+}
 function printHead(p, P, W, H, h) {
+  if (h.slim) return printSlim(p, P, W, H, h);
   const Z = D.type.size,
     X = P.x,
     Y = H / 2,
     k = P.k,
     c = p.c,
-    side = W - 34 - 34 - 250 * k;
+    end = -W / 2 + (h.see || W) - 34, // the right edge of what the window shows at first
+    side = end - X - 250 * k;
   let y = Y - (h.old ? HEAD.age : HEAD.big) * k,
     rects = [];
   c.letterSpacing = -1.4 * p.k + 'px';
@@ -255,14 +311,15 @@ function printHead(p, P, W, H, h) {
     y = o.y;
   }
   if (h.facts.length) {
-    const o = printFacts(p, P, X, y, W, h.facts);
+    const o = printFacts(p, P, X, y, end, h.facts);
     rects = rects.concat(o.rects);
     y = o.y;
   }
-  rects = rects.concat(printTabs(p, P, X, y + (HEAD.line - HEAD.row) * k, W, h.tabs));
-  p.text(h.time, W / 2 - 34, Y - 36 * k, p.font(700, Z.note), 0, 1, 'right');
-  p.text(h.time2, W / 2 - 34, Y - 55 * k, p.font(600, Z.note - 0.5), 0, 0.95, 'right');
-  printKey(p, P, W / 2 - 34, Y - 78 * k);
+  rects = rects.concat(printTabs(p, P, X, y + (HEAD.line - HEAD.row) * k, end, h.tabs, HEAD.row, 2));
+  p.text(h.time, end, Y - 36 * k, p.font(700, Z.note), 0, 1, 'right');
+  p.text(h.time2, end, Y - 55 * k, p.font(600, Z.note - 0.5), 0, 0.95, 'right');
+  rects.key = { x: end, y: Y - 78 * k };
+  printKey(p, P, end, rects.key.y);
   return rects;
 }
 // the steps, once, at the height at which every zip has them, and below them what a missing tooth means

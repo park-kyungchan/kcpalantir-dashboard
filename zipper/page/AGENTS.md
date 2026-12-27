@@ -5,7 +5,7 @@ Read DESIGN.md (what each thing means), ../DESIGN.md (what was decided and why),
 ## Build
 `bash build.sh` joins src/ and writes form.js, form.css, page.html, pc/page.html (never edit these). It needs ../data/record.json, ../text, ../cast.
 - `RECORD_URL=/record.json bash build.sh`: the page carries no record and loads one every minute.
-- `LOCAL=1`: three.js and the fonts lie beside the page, no other host is asked; the page goes to site/. Fetch the fonts once with `node fetch-local.mjs`, and again when texts bring new letters.
+- `LOCAL=1`: three.js, every script and the fonts lie in files beside the page, no other host is asked; the page goes to site/. `WAITS_URL=/waits.json` adds the live words of questions. The release: ../LIVE.md. Fetch the fonts once with `node fetch-local.mjs`, and again when texts bring new letters.
 - `SNAPSHOT=1`: the page carries its record, is judged at the time of that record and says that it never renews itself; it goes to snapshot/index.html (the private artifact). Copy it to pc/snapshot.html before a look.
 - `node test.mjs` must end in `"bad": []`. It makes its five records in records.mjs from today's (TEST DATA, never in the page). `node ../text/check.mjs` compares the texts with the record.
 - `prettier --write 'src/*' '*.mjs' 'pc/*.mjs'` keeps the form.
@@ -43,3 +43,6 @@ Never start a browser on the server. `node records.mjs`, then `cloud-look <this>
 
 ## Small windows, 2026-12-27T04Z
 The owner opened the artifact and saw text instead of zips: below 1080 x 600 the list had opened by itself, without a way back. That rule is gone; the list opens only by L or its button. Where the whole picture would be drawn smaller than D.pan, the window is a frame that moves over it (class pan on the host: finger, wheel, scrollbar, or drawing the cloth with the mouse); a text is read in the middle and the frame returns afterwards (S.toMiddle); class slim puts the side notes above their text. fitWindow and makePan in 92-scene.js, moves() in 80-hand.js. Looks: parts small-panel, small-column, small-phone, small-lying. Not tried: a real finger.
+
+## Live, 2026-12-27
+The head folds in a window narrower than D.pan.slim (foldHead, printSlim). The loader understands x-observatory: fresh, writing, resting, failed (95-form.js); a record that cannot be read leaves the last scene. S.answered: the open question is gone from the new record. S.noted: what the first use proves, sent in the query of the record. explainedPart (60-words.js), roadWords and strangers (72-hosts.js) show the optional members explained, road, unexplained; without them the page says "not compared" and "not measured". Tests cover phone widths 430, 487, 560.
