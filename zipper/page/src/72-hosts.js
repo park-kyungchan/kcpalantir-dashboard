@@ -197,12 +197,12 @@ function roadWords(M) {
     l = [];
   if (r && r.check_s != null)
     l.push(
-      '검사 한 번에 보통 ' +
+      '검사에서 가장 오래 걸리는 부분이 보통 ' +
         (r.check_s < 90 ? r.check_s + '초' : Math.round(r.check_s / 60) + '분') +
         ' 걸립니다.' +
         (r.check_since ? ' ' + dayOf(ms(r.check_since)) + '부터 이 빠르기입니다.' : '')
     );
-  else l.push('검사 한 번에 얼마나 걸리는지는 재지 않았습니다.');
+  else l.push('검사가 얼마나 걸리는지는 재지 않았습니다.');
   if (r && r.looks) l.push('처음 받은 검토 ' + r.looks + '건 가운데 ' + r.repairs + '건은 고쳐서 다시 내야 했습니다.');
   return sec('<i>합치는 길</i>', stampOf(M), l.map((x) => '<p>' + esc(x) + '</p>').join(''));
 }
