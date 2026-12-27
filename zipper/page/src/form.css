@@ -1,0 +1,1003 @@
+/* Sizes of text come from D.text and D.sizes, colours from 05-colour.js, as custom properties. */
+.f-zip-host {
+  position: relative;
+  overflow: hidden;
+}
+.f-zip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: hidden;
+  transform-origin: 0 0;
+  font-family: 'Gothic A1', 'Noto Sans KR', sans-serif;
+  color: var(--ink);
+  background: var(--cloth);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.f-zip canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.f-zip button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.f-zip .tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 112px;
+  height: 64px;
+  margin-left: -56px;
+  transform-origin: 50% 0;
+  cursor: grab;
+  will-change: transform;
+  color: var(--print);
+}
+.f-zip .tag:active {
+  cursor: grabbing;
+}
+.f-zip .vo {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 0;
+  display: none;
+  font:
+    700 13.5px/17px 'Gothic A1',
+    sans-serif;
+  text-shadow:
+    0 0 5px var(--cloth),
+    0 0 9px var(--cloth),
+    0 0 14px var(--cloth);
+}
+.f-zip .talk .vo {
+  display: block;
+}
+.f-zip .vo .b {
+  position: absolute;
+  left: calc(var(--half, 50px) + 12px);
+  top: 10px;
+  width: max-content;
+  max-width: 136px;
+  padding: 8px 12px 7px;
+  background: var(--lining);
+  color: var(--ink);
+  outline: 1.5px dashed var(--ink);
+  outline-offset: -4px;
+  box-shadow: 0 3px 7px rgba(4, 6, 40, 0.45);
+  transform: rotate(-1.6deg);
+  text-shadow: none;
+  text-align: left;
+  word-break: keep-all;
+}
+.f-zip.reading .vo .b {
+  max-width: 230px;
+  padding: 5px 0;
+  background: none;
+  color: var(--print);
+  outline: 0;
+  box-shadow: none;
+  transform: none;
+  text-shadow: inherit;
+}
+.f-zip :focus {
+  outline: none;
+}
+.f-zip :focus-visible {
+  outline: 2.5px dashed var(--print);
+  outline-offset: 3px;
+}
+.f-zip .read :focus-visible,
+.f-zip .book :focus-visible,
+.f-zip .list :focus-visible {
+  outline-color: var(--ink);
+}
+.f-zip .read .shut:focus-visible {
+  outline-color: var(--print);
+}
+
+.f-zip .flag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  background: var(--signal);
+  color: var(--signalink);
+  font:
+    800 13.5px/24px 'Gothic A1',
+    sans-serif;
+  padding: 0 10px 0 12px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 50%, 100% 100%, 0 100%);
+  background-image:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.42), transparent 9px),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.08) 0 1px, transparent 1px 3px);
+}
+
+.f-zip .layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.f-zip .layer button {
+  pointer-events: auto;
+}
+.f-zip.reading .tag:not(.leg):not(.talk),
+.f-zip.reading .flag,
+.f-zip.reading .hem,
+.f-zip.reading .asked,
+.f-zip.reading .host,
+.f-zip.reading .corner,
+.f-zip.reading .name,
+.f-zip.reading .roll {
+  opacity: 0;
+  pointer-events: none !important;
+}
+.f-zip .tag,
+.f-zip .flag {
+  transition: opacity 0.16s;
+}
+.f-zip .read {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.f-zip .read[hidden] {
+  display: none;
+}
+.f-zip .scroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  opacity: 0;
+  transition: opacity 0.16s;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: pan-y;
+}
+.f-zip .scroll::-webkit-scrollbar {
+  display: none;
+}
+.f-zip .read.on .scroll {
+  opacity: 1;
+  pointer-events: auto;
+}
+.f-zip .scroll:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.f-zip article {
+  position: relative;
+  width: 640px;
+  margin: 0 auto;
+  padding-top: 54px;
+  font:
+    400 var(--t-read)/var(--t-readline) 'Hahmlet',
+    'Noto Serif KR',
+    serif;
+  color: var(--ink);
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.f-zip section {
+  position: relative;
+  padding: 0 0 26px;
+}
+.f-zip section p {
+  margin: 0 0 14px;
+}
+.f-zip h1 {
+  font:
+    800 var(--t-h1)/0.81 'Sofia Sans Extra Condensed',
+    'Gothic A1',
+    sans-serif;
+  letter-spacing: -1px;
+  margin: 14px 0 26px;
+  white-space: nowrap;
+}
+.f-zip h1 small {
+  font:
+    800 var(--t-h1ko)/1 'Gothic A1',
+    sans-serif;
+  letter-spacing: -0.4px;
+  margin-left: 16px;
+}
+.f-zip h1.q {
+  font:
+    900 var(--t-ask)/1.28 'Gothic A1',
+    sans-serif;
+  letter-spacing: -1.6px;
+  white-space: normal;
+  margin: 4px 0 18px;
+}
+.f-zip h2 {
+  font:
+    900 var(--t-h2)/1.32 'Gothic A1',
+    sans-serif;
+  letter-spacing: -1.2px;
+  margin: 30px 0 14px;
+}
+.f-zip h3 {
+  font:
+    800 var(--t-h3)/1.45 'Gothic A1',
+    sans-serif;
+  letter-spacing: -0.5px;
+  margin: 12px 0 8px;
+}
+.f-zip p.big {
+  font-size: var(--t-big);
+  line-height: 1.66;
+}
+.f-zip aside {
+  position: absolute;
+  top: 8px;
+  width: 122px;
+  font:
+    600 var(--t-aside)/19px 'Gothic A1',
+    sans-serif;
+  color: var(--ink);
+}
+.f-zip aside i {
+  display: block;
+  font-style: normal;
+  font-weight: 800;
+}
+.f-zip aside b {
+  display: block;
+  font:
+    800 25px/24px 'Sofia Sans Extra Condensed',
+    sans-serif;
+}
+.f-zip aside em {
+  display: block;
+  font:
+    900 21px/28px 'Gothic A1',
+    sans-serif;
+  letter-spacing: -0.6px;
+}
+.f-zip aside.l {
+  right: calc(100% + 14px);
+  text-align: right;
+}
+.f-zip aside.r {
+  left: calc(100% + 14px);
+}
+.f-zip section.ln {
+  padding: 0 0 10px;
+}
+.f-zip section.ln p {
+  margin: 0;
+}
+.f-zip section.ln aside {
+  top: 4px;
+}
+.f-zip section.no p {
+  text-decoration: underline;
+  text-decoration-color: var(--signal);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 6px;
+}
+.f-zip article code {
+  font:
+    600 0.8em/1 ui-monospace,
+    Consolas,
+    monospace;
+  word-break: break-all;
+}
+.f-zip article a {
+  color: inherit;
+  font-weight: 700;
+  text-underline-offset: 5px;
+}
+.f-zip .snap {
+  font: inherit;
+  font-weight: 700;
+  border-bottom: 2px solid var(--ink);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.f-zip .snap:after {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin: 0 1px 4px 4px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #fff 0 14%, #c9ccd4 34%, #6d717d 74%, #33353d 100%);
+  box-shadow: 1px 1.5px 2px rgba(0, 0, 0, 0.45);
+}
+.f-zip .snap[aria-expanded='true']:after {
+  background: radial-gradient(circle at 50% 50%, #2b2d35 0 34%, #c9ccd4 42%, #7b7f8a 100%);
+}
+.f-zip .flap {
+  display: block;
+  margin: 8px 0 12px;
+  padding: 13px 18px 14px;
+  background: var(--cloth);
+  color: var(--print);
+  font:
+    500 var(--t-flap)/1.65 'Gothic A1',
+    sans-serif;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 18px 100%, 0 calc(100% - 18px));
+  background-image: linear-gradient(
+    103deg,
+    rgba(255, 255, 255, 0.18),
+    transparent 22%,
+    rgba(0, 0, 0, 0.16) 34%,
+    transparent 52%,
+    rgba(255, 255, 255, 0.1) 71%,
+    rgba(0, 0, 0, 0.12)
+  );
+}
+.f-zip .flap b {
+  font-weight: 800;
+}
+.f-zip article nav {
+  display: flex;
+  justify-content: space-between;
+  padding: 34px 0 0;
+}
+.f-zip article nav button {
+  font:
+    800 40px/36px 'Sofia Sans Extra Condensed',
+    'Gothic A1',
+    sans-serif;
+  text-align: left;
+  border-bottom: 3px solid var(--ink);
+  padding: 0 2px 6px;
+}
+.f-zip article nav button small {
+  display: block;
+  font:
+    700 13px/18px 'Gothic A1',
+    sans-serif;
+}
+.f-zip .shut {
+  position: absolute;
+  left: 34px;
+  top: 30px;
+  color: var(--print);
+  font:
+    800 20px/26px 'Gothic A1',
+    sans-serif;
+  text-align: left;
+  pointer-events: auto;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.f-zip .shut small {
+  display: block;
+  font:
+    600 13px/18px 'Gothic A1',
+    sans-serif;
+}
+.f-zip .hz {
+  margin: 4px 0 26px;
+}
+.f-zip .hzb {
+  display: block;
+  position: relative;
+  width: 640px;
+  height: 104px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.f-zip .hzb canvas {
+  position: absolute;
+  inset: 0;
+  width: 640px;
+  height: 104px;
+}
+.f-zip .hzb span {
+  position: absolute;
+  right: 20px;
+  top: 9px;
+  color: var(--print);
+  font:
+    800 18px/22px 'Gothic A1',
+    sans-serif;
+  pointer-events: none;
+}
+.f-zip .hzb small {
+  position: absolute;
+  right: 0;
+  top: 64px;
+  white-space: nowrap;
+  font:
+    600 13px/18px 'Gothic A1',
+    sans-serif;
+}
+.f-zip .hz.open .hzb span {
+  display: none;
+}
+.f-zip .hz .in {
+  padding: 6px 0 0;
+}
+.f-zip .rejected {
+  border-top: 14px solid var(--cloth);
+  padding: 12px 0 0;
+}
+.f-zip .tag.leg.done {
+  opacity: 0;
+}
+.f-zip .tag.leg {
+  width: 272px;
+  height: auto;
+  margin-left: -136px;
+  word-break: keep-all;
+  text-align: center;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.f-zip .tag.leg b {
+  display: block;
+  font:
+    900 var(--t-leg)/1.22 'Gothic A1',
+    sans-serif;
+  letter-spacing: -0.9px;
+}
+.f-zip .tag.leg span {
+  display: block;
+  margin-top: 4px;
+  font:
+    600 15px/20px 'Gothic A1',
+    sans-serif;
+}
+.f-zip .lift {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  margin: 0;
+  text-align: center;
+  color: var(--print);
+  font:
+    800 16px/22px 'Gothic A1',
+    sans-serif;
+}
+.f-zip .up {
+  display: inline-block;
+  font:
+    800 16px/22px 'Gothic A1',
+    sans-serif;
+  border-bottom: 2px solid var(--ink);
+  margin: 0 0 14px;
+}
+.f-zip .one {
+  display: block;
+  text-align: left;
+  font:
+    800 24px/32px 'Gothic A1',
+    sans-serif;
+  letter-spacing: -0.6px;
+  border-bottom: 2px solid var(--ink);
+  padding: 0 0 6px;
+}
+.f-zip .one small {
+  display: block;
+  font:
+    600 15px/22px 'Gothic A1',
+    sans-serif;
+  letter-spacing: 0;
+}
+/* the words of this button are printed on the cloth (printKey in 70-print.js) */
+.f-zip .hem button,
+.f-zip .hem kbd {
+  color: transparent;
+}
+/* the woven note beside the hand */
+.f-zip .note {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  margin: 0;
+  padding: 8px 13px 7px;
+  width: max-content;
+  max-width: 380px;
+  pointer-events: none;
+  background: var(--lining);
+  color: var(--ink);
+  outline: 1.5px dashed var(--ink);
+  outline-offset: -4px;
+  box-shadow: 0 3px 7px rgba(4, 6, 40, 0.45);
+  font:
+    700 14.5px/19px 'Gothic A1',
+    sans-serif;
+  word-break: keep-all;
+}
+.f-zip .note[hidden],
+.f-zip.reading .note,
+.f-zip.listed .note {
+  display: none;
+}
+.f-zip .tape {
+  position: absolute;
+  left: -20px;
+  right: -20px;
+  bottom: 22px;
+  padding: 14px 56px 13px;
+  background-color: var(--signal);
+  color: var(--signalink);
+  background-image:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.07) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2), transparent 20% 80%, rgba(0, 0, 0, 0.18));
+  box-shadow: 0 12px 18px -4px rgba(4, 6, 40, 0.5);
+  transform: rotate(-1.1deg);
+  pointer-events: auto;
+  text-align: center;
+  animation: fzt 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes fzt {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(-20px -20px -40px -20px);
+  }
+}
+.f-zip .tape .tx {
+  font:
+    800 var(--t-tape)/1.45 'Gothic A1',
+    sans-serif;
+  user-select: text;
+  -webkit-user-select: text;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.f-zip .tape .nt {
+  font:
+    600 15px/1.5 'Gothic A1',
+    sans-serif;
+  margin-top: 3px;
+}
+.f-zip .tape button {
+  font:
+    800 15px/22px 'Gothic A1',
+    sans-serif;
+  border-bottom: 2px solid;
+  margin-top: 4px;
+}
+.f-zip .corner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: calc(122px * var(--u, 1));
+  height: calc(116px * var(--u, 1));
+}
+.f-zip.arrange .corner,
+.f-zip.refused .corner {
+  display: none;
+}
+.f-zip .asked,
+.f-zip .host {
+  position: absolute;
+}
+.f-zip .asked:hover {
+  box-shadow: inset 0 -2px 0 var(--print);
+}
+.f-zip .host:hover {
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.13), transparent);
+}
+.f-zip p.loud {
+  font-weight: 700;
+}
+.f-zip article nav.hosts {
+  flex-wrap: wrap;
+  gap: 20px 34px;
+  justify-content: flex-start;
+}
+.f-zip .hem {
+  position: absolute;
+  right: 34px;
+  top: calc((63px + 56px * (var(--t, 1) - 1)) * var(--u, 1));
+  transform-origin: 100% 0;
+  transform: scale(var(--u, 1));
+  display: flex;
+  gap: 22px;
+  color: var(--print);
+  font:
+    700 14px/20px 'Gothic A1',
+    sans-serif;
+}
+.f-zip kbd {
+  font:
+    800 14px/1 'Sofia Sans Extra Condensed',
+    sans-serif;
+  border: 1.5px solid currentColor;
+  padding: 1px 5px;
+  margin-left: 3px;
+}
+.f-zip .list {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--lining);
+  color: var(--ink);
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: auto;
+  font:
+    500 16px/1.65 'Gothic A1',
+    sans-serif;
+  word-break: keep-all;
+}
+.f-zip .list[hidden] {
+  display: none;
+}
+.f-zip .list .col {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 40px 28px 80px;
+}
+.f-zip .list h1 {
+  font:
+    900 34px/1.3 'Gothic A1',
+    sans-serif;
+  white-space: normal;
+  letter-spacing: -1px;
+  margin: 0 0 10px;
+}
+.f-zip .list h2 {
+  font-size: 23px;
+  margin: 38px 0 6px;
+}
+.f-zip .list .back {
+  font-weight: 800;
+  border-bottom: 2px solid;
+  margin: 8px 0;
+}
+.f-zip .list table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.f-zip .list th {
+  text-align: left;
+  font-weight: 700;
+  width: 250px;
+  padding: 3px 0;
+}
+.f-zip .list small {
+  font-weight: 500;
+}
+.f-zip .list tr.none {
+  opacity: 0.8;
+}
+@media (prefers-reduced-motion: reduce) {
+  .f-zip * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.f-zip article .ko {
+  font:
+    600 0.74em/1 'Gothic A1',
+    sans-serif;
+  margin-left: 4px;
+  opacity: 0.9;
+}
+.f-zip .snap.again {
+  font-weight: inherit;
+  border-bottom-width: 1px;
+}
+.f-zip .snap.again:after {
+  display: none;
+}
+.f-zip p.when {
+  font:
+    700 15px/1.5 'Gothic A1',
+    sans-serif;
+}
+.f-zip .flag.given {
+  background-color: var(--lining);
+  color: var(--ink);
+}
+.f-zip.listed .hem,
+.f-zip.listed .corner,
+.f-zip.listed .layer {
+  visibility: hidden;
+}
+
+/* names under the zips, rolls at the edge */
+.f-zip .name,
+.f-zip .roll {
+  position: absolute;
+}
+.f-zip .name span {
+  display: none;
+}
+.f-zip .roll:hover,
+.f-zip .name:hover {
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.14), transparent);
+}
+.f-zip.arrange .name {
+  outline: 2px dashed var(--print);
+  outline-offset: -1px;
+  cursor: grab;
+  touch-action: none;
+}
+.f-zip.arrange .name.moved {
+  z-index: 3;
+  background: var(--cloth);
+  cursor: grabbing;
+}
+.f-zip.arrange .name.moved span {
+  display: block;
+  color: var(--print);
+  font:
+    800 17px/1.25 'Gothic A1',
+    sans-serif;
+  word-break: keep-all;
+}
+.f-zip.arrange .host {
+  display: none;
+}
+.f-zip .hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(158px * var(--u, 1));
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 16px;
+  background: var(--lining);
+  color: var(--ink);
+  font:
+    800 15px/20px 'Gothic A1',
+    sans-serif;
+}
+.f-zip .hint:empty {
+  display: none;
+}
+.f-zip .flag.note {
+  background-color: var(--lining);
+  color: var(--ink);
+}
+
+/* the book of samples, laid open */
+.f-zip .book {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--ink);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.f-zip .book[hidden] {
+  display: none;
+}
+.f-zip .book.on {
+  opacity: 1;
+}
+.f-zip .book button,
+.f-zip .book input {
+  pointer-events: auto;
+}
+.f-zip .swatch {
+  position: absolute;
+  touch-action: none;
+  cursor: grab;
+}
+.f-zip .swatch.dye {
+  cursor: crosshair;
+}
+.f-zip .tools,
+.f-zip .care {
+  position: absolute;
+  transform: scale(var(--u, 1));
+}
+.f-zip .tools {
+  left: 34px;
+  bottom: calc(10px * var(--u, 1));
+  width: 196px;
+  height: 124px;
+  transform-origin: 0 100%;
+}
+.f-zip .sewn {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* three buttons of a coat, each as large as the writing it stands for */
+.f-zip .sewn button {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: var(--ink);
+  background:
+    radial-gradient(circle at 34% 28%, #fff 0 10%, transparent 34%),
+    radial-gradient(circle, #f7f3ea 0 62%, #d8d0bf 66%, #b3a992 96%);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+}
+.f-zip .sewn b {
+  font:
+    900 13px/1 'Gothic A1',
+    sans-serif;
+  color: #17130b;
+}
+.f-zip .sewn button:nth-child(2) b {
+  font-size: 17px;
+}
+.f-zip .sewn button:nth-child(3) b {
+  font-size: 22px;
+}
+.f-zip .sewn button[aria-checked='true'] {
+  box-shadow:
+    0 0 0 3px var(--lining),
+    0 0 0 5.5px var(--ink);
+}
+.f-zip .snd {
+  position: absolute;
+  left: 146px;
+  top: 0;
+  width: 60px;
+  text-align: center;
+}
+.f-zip .snd i {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: 0 auto 2px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #23252c 0 26%, #c9ccd4 32%, #7b7f8a 70%, #44474f 100%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.f-zip .snd[aria-pressed='true'] i {
+  background: radial-gradient(circle at 34% 28%, #fff 0 14%, #c9ccd4 34%, #6d717d 74%, #33353d 100%);
+}
+.f-zip .snd span {
+  font:
+    700 11.5px/14px 'Gothic A1',
+    sans-serif;
+  white-space: nowrap;
+}
+.f-zip .how {
+  position: absolute;
+  left: 0;
+  top: 50px;
+  margin: 0;
+  width: 196px;
+  font:
+    600 12.5px/17px 'Gothic A1',
+    sans-serif;
+  word-break: keep-all;
+}
+/* the care label: a code that carries everything he chose to another browser */
+.f-zip .care {
+  left: calc(34px + 214px * var(--u, 1));
+  bottom: calc(10px * var(--u, 1));
+  width: 150px;
+  height: 112px;
+  padding: 6px 10px;
+  box-sizing: border-box;
+  transform-origin: 0 100%;
+  background: #fffefa;
+  color: #17130b;
+  outline: 1.5px dashed #8a826f;
+  outline-offset: -4px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+  font:
+    600 11.5px/15px 'Gothic A1',
+    sans-serif;
+  word-break: keep-all;
+}
+.f-zip .care p {
+  margin: 0 0 4px;
+}
+.f-zip .care b {
+  display: block;
+  font-weight: 800;
+}
+.f-zip .care .code {
+  display: block;
+  width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font:
+    600 11.5px/16px ui-monospace,
+    Consolas,
+    monospace;
+  border-bottom: 1.5px solid;
+}
+.f-zip .care input {
+  width: 130px;
+  box-sizing: border-box;
+  border: 0;
+  border-bottom: 1.5px solid #17130b;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 2px 0;
+}
+.f-zip .care input::placeholder {
+  color: #575040;
+  opacity: 1;
+}
+.f-zip .fold {
+  position: absolute;
+  right: 22px;
+  bottom: calc(52px * var(--u, 1));
+  font:
+    800 calc(15px * var(--u, 1)) / 1.3 'Gothic A1',
+    sans-serif;
+  border-bottom: 2px solid;
+}
+.f-zip .fold small {
+  display: block;
+  font-weight: 600;
+  font-size: 0.8em;
+}
+.f-zip .list .pick {
+  font-weight: 800;
+  border-bottom: 2px solid;
+  margin: 0 12px 0 4px;
+}
+.f-zip .list .pick[data-done]:after {
+  content: ' · ' attr(data-done);
+}
+.f-zip .list h2.part {
+  border-top: 3px solid;
+  padding-top: 18px;
+}
+.f-zip.listed .book,
+.f-zip.listed .hint {
+  visibility: hidden;
+}
+
+/* a window too small for the whole picture: a frame that is moved over it by finger, wheel, scrollbar or by drawing the empty cloth */
+.f-zip-host.pan {
+  overflow-x: scroll;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: none;
+}
+.pan .f-zip {
+  touch-action: pan-x pan-y;
+}
+.pan .f-zip .tag {
+  touch-action: none;
+}
+.pan .f-zip .list .col {
+  box-sizing: border-box;
+  max-width: min(860px, var(--seen));
+}
+.pan .f-zip .shut {
+  left: calc(50% - var(--seen) / 2 + 10px);
+  top: 8px;
+  padding: 5px 12px 6px;
+  background: var(--cloth);
+}
+.pan .f-zip article {
+  padding-top: 92px;
+}
+.slim .f-zip article aside,
+.slim .f-zip section.ln aside {
+  position: static;
+  width: auto;
+  margin: 0 0 4px;
+  text-align: left;
+}
+.slim .f-zip aside i,
+.slim .f-zip aside b,
+.slim .f-zip aside em {
+  display: inline;
+  margin-right: 7px;
+}
+.pan .f-zip .tape {
+  left: calc(50% - var(--seen) / 2 - 10px);
+  right: calc(50% - var(--seen) / 2 - 10px);
+}

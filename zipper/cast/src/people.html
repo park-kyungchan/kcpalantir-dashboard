@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>말랑이들</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+      }
+      body {
+        /* type, sizes and movement of the page; the colours come from CAST.colours and are set by tint() */
+        --face: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+        --name: clamp(46px, 8.4vw, 112px);
+        --text: 16px;
+        --small: 15px;
+        --slow: 0.6s;
+        --quick: 0.4s;
+        --bg: #ffd9b8;
+        --ink: #241a2b;
+        --soft: rgba(36, 26, 43, 0.66);
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--face);
+        transition:
+          background var(--slow),
+          color var(--quick);
+        word-break: keep-all;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      #say {
+        position: fixed;
+        left: clamp(18px, 5vw, 72px);
+        top: clamp(16px, 5vh, 56px);
+        width: min(330px, calc(100vw - 36px));
+        pointer-events: none;
+      }
+      #say h1 {
+        font-size: var(--name);
+        line-height: 1;
+        font-weight: 900;
+        letter-spacing: -0.05em;
+        white-space: nowrap;
+      }
+      #say b {
+        display: block;
+        margin: 0.55em 0 0.5em;
+        font-size: var(--small);
+        font-weight: 700;
+      }
+      #say p {
+        font-size: var(--text);
+        line-height: 1.55;
+        color: var(--soft);
+      }
+      #say p + p {
+        margin-top: 0.3em;
+      }
+      #act {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 0 clamp(14px, 5vw, 72px) max(18px, 3.2vh);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        align-items: center;
+        pointer-events: none;
+      }
+      #act > * {
+        pointer-events: auto;
+      }
+      #mean {
+        font-size: var(--text);
+        line-height: 1.5;
+        text-align: center;
+        min-height: 1.5em;
+        font-weight: 600;
+      }
+      #poses {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 6px;
+        justify-content: center;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        border: 0;
+        background: none;
+        cursor: pointer;
+        min-height: 44px;
+      }
+      #poses button {
+        padding: 9px 14px;
+        font-size: var(--text);
+        font-weight: 700;
+        border-radius: 999px;
+        color: var(--soft);
+      }
+      #poses button[aria-pressed='true'] {
+        background: var(--ink);
+        color: var(--bg);
+      }
+      button:focus-visible,
+      input:focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: 2px;
+      }
+      #side {
+        position: fixed;
+        right: clamp(14px, 4vw, 56px);
+        top: clamp(16px, 5vh, 56px);
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 6px;
+        font-size: var(--small);
+      }
+      #side button {
+        font-weight: 700;
+        padding: 8px 4px;
+      }
+      #new {
+        display: flex;
+        border-bottom: 2px solid var(--ink);
+      }
+      #new input {
+        width: 176px;
+        background: none;
+        border: 0;
+        padding: 10px 2px;
+      }
+      #new input::placeholder {
+        color: var(--soft);
+      }
+      .turn {
+        position: fixed;
+        top: 50%;
+        width: 56px;
+        height: 72px;
+        font-size: 34px;
+        font-weight: 300;
+      }
+      #prev {
+        left: 6px;
+      }
+      #next {
+        right: 6px;
+      }
+      @media (max-width: 760px) {
+        body {
+          --name: 48px;
+        }
+        #say h1 {
+          font-size: var(--name);
+        }
+        #say p {
+          font-size: var(--small);
+        }
+        #say {
+          top: 14px;
+        }
+        #side {
+          top: auto;
+          bottom: 212px;
+          right: 14px;
+        }
+        #side {
+          align-items: center;
+          left: 14px;
+          flex-direction: row;
+          justify-content: space-between;
+        }
+        #new input {
+          width: 150px;
+        }
+        #poses button {
+          padding: 7px 11px;
+          font-size: var(--small);
+        }
+        .turn {
+          top: 44%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="c" aria-label="말랑이들이 둥글게 서 있는 3D 장면"></canvas>
+    <div id="say" aria-live="polite">
+      <h1></h1>
+      <b></b>
+      <p></p>
+      <p></p>
+    </div>
+    <div id="side">
+      <form id="new">
+        <input id="nm" aria-label="새 이름" placeholder="lead-새이름 적어 보기" maxlength="40" autocomplete="off" /><button aria-label="만나기">
+          만나기
+        </button>
+      </form>
+      <button id="night">어두운 곳으로</button>
+    </div>
+    <button class="turn" id="prev" aria-label="앞 아이">‹</button><button class="turn" id="next" aria-label="다음 아이">›</button>
+    <div id="act">
+      <div id="mean" aria-live="polite"></div>
+      <div id="poses"></div>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+      /*CAST*/
+    </script>
+    <script>
+      (function () {
+        var $ = function (q) {
+            return document.querySelector(q);
+          },
+          POSES = [
+            ['still', '서 있다', '창은 켜져 있고, 새 기록은 아직 없습니다.'],
+            ['act', '방금 했다', '조금 전에 한 일이 기록으로 남았습니다.'],
+            ['walk', '걸어간다', '다음 자리로 옮겨 가는 중입니다.'],
+            ['card', '여쭐 것이 있다', '주인님께 여쭐 것이 있어 물음표 카드를 들었습니다.'],
+            ['sit', '앉았다', '40분 넘게 새 기록이 없습니다.'],
+            ['done', '차례를 마쳤다', '제 차례를 마치고 엎드려 쉽니다.'],
+            ['unknown', '아직 못 봤다', '기록이 하나도 없습니다. 누구인지 풀어 보지 않은 보자기입니다.']
+          ];
+        var SOCK = ['pass', 'pass', 'pass', 'open', 'waived', 'open', 'fail', 'open'],
+          list = CAST.leads.map(function (n) {
+            var w = CAST.who(n);
+            return {
+              o: { role: 'lead', name: n },
+              ko: w.ko,
+              id: n,
+              a: w.idea + '.',
+              b: '버릇: ' + w.habit + '.',
+              col: CAST.colours.leads[n].belly,
+              ink: CAST.colours.leads[n].skin
+            };
+          });
+        [
+          ['Helium', '헬륨', '가벼워서 떠다니는 풍선.'],
+          ['Neon', '네온', '머리에 번쩍이는 네온관이 섰다.'],
+          ['Sonnet', '소네트', '글을 쓰는 깃펜을 꽂았다.'],
+          ['Opus', '오퍼스', '속이 꽉 차서 묵직하고, 크림을 얹었다.'],
+          ['other', '그 밖의 모델', '아직 이름 붙이지 않은 조약돌.']
+        ].forEach(function (m) {
+          list.push({
+            o: { role: 'worker', model: m[0], piece: true },
+            ko: m[1],
+            id: '일꾼 · ' + m[0],
+            a: m[2],
+            b: '안고 있는 노란 조각이 맡은 일감입니다.',
+            col: CAST.colours.kin[m[0]].belly,
+            ink: CAST.colours.kin[m[0]].skin
+          });
+        });
+        [
+          ['Opus', '오퍼스 검토자'],
+          ['Helium', '헬륨 검토자']
+        ].forEach(function (m) {
+          list.push({
+            o: { role: 'reviewer', model: m[0] },
+            ko: m[1],
+            id: '검토자 · ' + m[0],
+            a: '커다란 돋보기로 남의 일을 들여다본다.',
+            b: '일꾼과 같은 식구라 어느 모델인지 알아볼 수 있습니다.',
+            col: CAST.colours.kin[m[0]].belly,
+            ink: CAST.colours.kin[m[0]].skin
+          });
+        });
+        [
+          ['merge-train', '합치는 기차', '두 갈래 굴뚝이 하나로 모인다.', '#d6efe9', '#1f8a86'],
+          ['deliver', '배달 상자', '프로펠러가 달린 소포.', '#ffe3c4', '#d79a5b'],
+          ['watch', '지키는 등대', '움직임이 기록될 때만 불이 켜진다.', '#e4e2f7', '#39406b']
+        ].forEach(function (m) {
+          list.push({
+            o: { role: 'program', name: m[0] },
+            ko: m[1],
+            id: '프로그램 · ' + m[0],
+            a: m[2],
+            b: '생각하지 않는 물건이라 눈이 없습니다.',
+            col: m[3],
+            ink: m[4]
+          });
+        });
+        var R,
+          S = new THREE.Scene(),
+          cam = new THREE.PerspectiveCamera(24, 1, 0.1, 60),
+          on = 0,
+          night = false,
+          ang = 0,
+          angTo = 0,
+          zoom = 1,
+          dirty = true,
+          quiet = matchMedia('(prefers-reduced-motion: reduce)').matches,
+          eye = new THREE.Vector3(0, 1.4, 8);
+        try {
+          R = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: true, alpha: true });
+        } catch (e) {
+          $('#say h1').textContent = '3D를 켜지 못했습니다';
+          $('#say p').textContent = '이 브라우저에서 WebGL이 꺼져 있습니다.';
+          return;
+        }
+        R.outputEncoding = THREE.sRGBEncoding;
+        R.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+        R.setClearColor(0, 0);
+        function add(it) {
+          it.a3 = CAST.make(THREE, it.o);
+          it.out = 0;
+          it.turn = 0;
+          it.pose = 'still';
+          S.add(it.a3.group);
+        }
+        list.forEach(add);
+        function step() {
+          return (2 * Math.PI) / list.length;
+        }
+        function place() {
+          var n = list.length,
+            rad = Math.max(3.1, n * 0.19);
+          list.forEach(function (it, i) {
+            var a = i * step() - ang,
+              z = Math.cos(a) * rad - rad,
+              x = Math.sin(a) * rad;
+            it.a3.group.position.set(x * 1.18, 0, z + it.out * 1.5);
+            it.a3.group.rotation.y = it.turn;
+          });
+        }
+        function tint() {
+          var it = list[on],
+            c = new THREE.Color(night ? it.ink : it.col);
+          if (night) c.lerp(new THREE.Color('#120d1c'), 0.8);
+          document.body.style.setProperty('--bg', '#' + c.getHexString());
+          document.body.style.setProperty('--ink', night ? '#fff6ea' : '#241a2b');
+          document.body.style.setProperty('--soft', night ? 'rgba(255,246,234,.74)' : 'rgba(36,26,43,.70)');
+        }
+        function show() {
+          var it = list[on],
+            p = $('#say').children;
+          p[0].textContent = it.ko;
+          p[1].textContent = it.id;
+          p[2].textContent = it.a;
+          p[3].textContent = it.b;
+          var k = POSES.filter(function (q) {
+            return q[0] === it.pose;
+          })[0];
+          $('#mean').textContent = k[2];
+          [].forEach.call($('#poses').children, function (b) {
+            b.setAttribute('aria-pressed', b.dataset.p === it.pose);
+            b.hidden = it.o.role === 'program' && b.dataset.p === 'card';
+          });
+          tint();
+          dirty = true;
+        }
+        function go(i) {
+          var n = list.length,
+            d;
+          i = ((i % n) + n) % n;
+          list[on].turn = 0;
+          d = i - on;
+          if (d > n / 2) d -= n;
+          if (d < -n / 2) d += n;
+          angTo += d * step();
+          on = i;
+          if (quiet) ang = angTo;
+          show();
+        }
+        function pose(id) {
+          var it = list[on];
+          it.pose = id;
+          it.a3.pose(id, { dir: id === 'walk' ? 1.05 : undefined });
+          show();
+        }
+        POSES.forEach(function (q) {
+          var b = document.createElement('button');
+          b.textContent = q[1];
+          b.dataset.p = q[0];
+          b.onclick = function () {
+            pose(q[0]);
+          };
+          $('#poses').appendChild(b);
+        });
+        $('#prev').onclick = function () {
+          go(on - 1);
+        };
+        $('#next').onclick = function () {
+          go(on + 1);
+        };
+        $('#night').onclick = function () {
+          night = !night;
+          this.textContent = night ? '밝은 곳으로' : '어두운 곳으로';
+          tint();
+        };
+        $('#new').onsubmit = function (e) {
+          e.preventDefault();
+          var v = $('#nm').value.trim();
+          if (!v) {
+            $('#nm').focus();
+            return;
+          }
+          var i = list.findIndex(function (q) {
+            return q.id === v;
+          });
+          if (i < 0) {
+            var w = CAST.who(v),
+              it = {
+                o: { role: 'lead', name: v },
+                ko: w.ko,
+                id: v,
+                a: w.idea + '.',
+                b: '버릇: ' + w.habit + '. 같은 이름은 언제나 같은 모습입니다.'
+              };
+            add(it);
+            var d = it.a3.actor.M.d;
+            it.col = d.belly;
+            it.ink = d.skin;
+            it.a3.carry({ sockets: SOCK });
+            list.splice(on + 1, 0, it);
+            ang = angTo = on * step();
+            i = on + 1;
+          }
+          $('#nm').blur();
+          go(i);
+          pose('act');
+        };
+        addEventListener('keydown', function (e) {
+          if (e.target.tagName === 'INPUT') return;
+          if (e.key === 'ArrowRight') go(on + 1);
+          if (e.key === 'ArrowLeft') go(on - 1);
+        });
+        list.forEach(function (it) {
+          if (it.o.role === 'lead') it.a3.carry({ sockets: SOCK });
+        });
+        var down = null,
+          ray = new THREE.Raycaster(),
+          m = new THREE.Vector2();
+        function hit(e) {
+          m.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+          ray.setFromCamera(m, cam);
+          var h = ray.intersectObjects(
+            list.map(function (q) {
+              return q.a3.pick[0];
+            })
+          )[0];
+          return h
+            ? list.findIndex(function (q) {
+                return q.a3.pick[0] === h.object;
+              })
+            : -1;
+        }
+        var c = $('#c');
+        c.addEventListener('pointerdown', function (e) {
+          c.setPointerCapture(e.pointerId);
+          down = { x: e.clientX, y: e.clientY, t: list[on].turn, i: hit(e), far: 0 };
+        });
+        c.addEventListener('pointermove', function (e) {
+          m.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+          ray.setFromCamera(m, cam);
+          eye.copy(ray.ray.origin).addScaledVector(ray.ray.direction, 4.2);
+          if (down) {
+            var d = e.clientX - down.x;
+            down.far = Math.max(down.far, Math.abs(d));
+            if (down.far > 6) list[on].turn = down.t + d * 0.011;
+          }
+          dirty = true;
+        });
+        c.addEventListener('pointerup', function () {
+          if (down && down.far <= 6 && down.i >= 0) {
+            if (down.i !== on) go(down.i);
+            else {
+              var k = POSES.findIndex(function (q) {
+                  return q[0] === list[on].pose;
+                }),
+                n = POSES[(k + 1) % POSES.length][0];
+              pose(list[on].o.role === 'program' && n === 'card' ? 'sit' : n);
+            }
+          }
+          down = null;
+        });
+        c.addEventListener('pointercancel', function () {
+          down = null;
+        });
+        function size() {
+          R.setSize(innerWidth, innerHeight, false);
+          cam.aspect = innerWidth / innerHeight;
+          dirty = true;
+        }
+        addEventListener('resize', size);
+        size();
+        var last = performance.now();
+        function frame(now) {
+          var dt = Math.min(0.05, (now - last) / 1000),
+            k = quiet ? 1 : 1 - Math.exp(-dt * 6),
+            mv = false;
+          last = now;
+          ang += (angTo - ang) * k;
+          list.forEach(function (it, i) {
+            it.out += ((i === on ? 1 : 0) - it.out) * k;
+            if (!document.hidden) mv = it.a3.step(dt) || mv;
+            it.a3.look(it.turn && i === on ? null : eye);
+          });
+          var h = list[on].a3.height,
+            tall = innerHeight > innerWidth,
+            z = tall ? 1.55 : 1.12;
+          zoom += ((h < 0.8 ? 0.62 : 1) - zoom) * k;
+          if (mv || dirty || Math.abs(angTo - ang) > 1e-4) {
+            place();
+            var d = 5.6 * z * zoom + 1.4;
+            cam.position.set(0, 0.62 * zoom + d * (tall ? 0.22 : 0.17), d + 1.5 * 0.9);
+            cam.lookAt(0, (tall ? 0.24 : 0.5) * zoom + 0.02, 0);
+            cam.updateProjectionMatrix();
+            R.render(S, cam);
+            dirty = quiet && Math.abs(angTo - ang) > 1e-4;
+          }
+          requestAnimationFrame(frame);
+        }
+        window.PEOPLE = { go: go, pose: pose, list: list, frame: 0 };
+        show();
+        requestAnimationFrame(frame);
+      })();
+    </script>
+  </body>
+</html>

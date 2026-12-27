@@ -1,0 +1,13 @@
+# made by page/build.mjs
+page/form.js
+page/form.css
+page/page.html
+page/snapshot/
+page/site/*
+!page/site/fonts/
+page/pc/out/
+page/pc/site/
+page/pc/*.html
+page/pc/records.json
+# 10 MB of proof fonts for looks: ws-observatory-3d/interview/r5-design/zip/pc/fonts on the server
+page/pc/fonts/

@@ -1,0 +1,735 @@
+{
+ "about": "Real courses of single changes or works since START. host = where the step happened; model null = a program or nobody recorded.",
+ "start": "2026-12-25T00:44:32Z",
+ "now": "2026-12-26T00:35:22Z",
+ "cases": [
+  {
+   "id": "refused-twice",
+   "title": "합치기가 두 번 막히고 세 번째에 들어간 변경 #1103",
+   "work": "host-security-hardening",
+   "lesson": "거절은 실패가 아니라 문지기입니다. 겹친 파일이 있으면 승인, 충돌하면 고친 뒤 다시 검토합니다.",
+   "steps": [
+    {
+     "at": "2026-12-25T05:41:03Z",
+     "m": 296,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 1차: 통과",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T05:53:46Z",
+     "m": 309,
+     "host": "서버",
+     "model": null,
+     "what": "merge 요청",
+     "source": "ont search merge act-rq-060016627abafb8770261c2ef9970cff"
+    },
+    {
+     "at": "2026-12-25T05:55:25Z",
+     "m": 310,
+     "host": "서버",
+     "model": null,
+     "what": "거절: 겹친 파일 4개, Lead의 승인이 필요",
+     "source": "ont search merge act-rq-060016627abafb8770261c2ef9970cff"
+    },
+    {
+     "at": "2026-12-25T05:59:29Z",
+     "m": 314,
+     "host": "서버",
+     "model": null,
+     "what": "merge 요청",
+     "source": "ont search merge act-rq-a4c6df956c492d0d500d5e68b83bb0bf"
+    },
+    {
+     "at": "2026-12-25T05:59:38Z",
+     "m": 315,
+     "host": "서버",
+     "model": null,
+     "what": "거절: main과 충돌 (Lead가 읽고 승인한 요청)",
+     "source": "ont search merge act-rq-a4c6df956c492d0d500d5e68b83bb0bf"
+    },
+    {
+     "at": "2026-12-25T06:27:40Z",
+     "m": 343,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 2차: 통과",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T06:31:21Z",
+     "m": 346,
+     "host": "서버",
+     "model": null,
+     "what": "merge 요청",
+     "source": "ont search merge act-rq-7cc833ce520bd9fa007190ceab75fc97"
+    },
+    {
+     "at": "2026-12-25T06:41:22Z",
+     "m": 356,
+     "host": "GitHub",
+     "model": null,
+     "what": "GitHub 검사 통과 뒤 main에 합침 (330초)",
+     "source": "ont search merge act-rq-7cc833ce520bd9fa007190ceab75fc97"
+    },
+    {
+     "at": "2026-12-25T06:42:33Z",
+     "m": 358,
+     "host": "서버",
+     "model": null,
+     "what": "서버에 설치됨",
+     "source": "ont search merge act-rq-7cc833ce520bd9fa007190ceab75fc97 installed_at"
+    }
+   ]
+  },
+  {
+   "id": "sent-back",
+   "title": "검토가 두 번 돌려보낸 변경 #1096",
+   "work": "lc-opus56-brain",
+   "lesson": "만든 쪽이 아닌 검토자가 되돌려 보내고, 고친 것만 들어갑니다.",
+   "steps": [
+    {
+     "at": "2026-12-25T05:03:19Z",
+     "m": 258,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 1차: 고치라고 함",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T06:11:39Z",
+     "m": 327,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 2차: 고치라고 함",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T06:31:26Z",
+     "m": 346,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 3차: 통과",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T06:36:39Z",
+     "m": 352,
+     "host": "서버",
+     "model": null,
+     "what": "merge 요청",
+     "source": "ont search merge act-rq-6c2982ea935a0ad7c703854c0c4afae4"
+    },
+    {
+     "at": "2026-12-25T06:41:37Z",
+     "m": 357,
+     "host": "서버",
+     "model": null,
+     "what": "거절: main과 충돌",
+     "source": "ont search merge act-rq-6c2982ea935a0ad7c703854c0c4afae4"
+    },
+    {
+     "at": "2026-12-25T06:45:08Z",
+     "m": 360,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 4차: 통과",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T06:50:31Z",
+     "m": 365,
+     "host": "서버",
+     "model": null,
+     "what": "merge 요청",
+     "source": "ont search merge act-rq-49ad82324a908d06283828aa8ed094aa"
+    },
+    {
+     "at": "2026-12-25T06:50:56Z",
+     "m": 366,
+     "host": "서버",
+     "model": null,
+     "what": "거절: 겹친 파일 1개, Lead의 승인이 필요",
+     "source": "ont search merge act-rq-49ad82324a908d06283828aa8ed094aa"
+    },
+    {
+     "at": "2026-12-25T06:52:29Z",
+     "m": 367,
+     "host": "서버",
+     "model": null,
+     "what": "merge 요청",
+     "source": "ont search merge act-rq-550e4f80ceda71a6f0de88096abb9d15"
+    },
+    {
+     "at": "2026-12-25T06:59:08Z",
+     "m": 374,
+     "host": "GitHub",
+     "model": null,
+     "what": "GitHub 검사 통과 뒤 main에 합침 (348초)",
+     "source": "ont search merge act-rq-550e4f80ceda71a6f0de88096abb9d15"
+    },
+    {
+     "at": "2026-12-25T07:01:54Z",
+     "m": 377,
+     "host": "서버",
+     "model": null,
+     "what": "서버에 설치됨",
+     "source": "ont search merge act-rq-550e4f80ceda71a6f0de88096abb9d15 installed_at"
+    }
+   ]
+  },
+  {
+   "id": "three-repairs",
+   "title": "세 번 고친 뒤 통과한 변경 #1116",
+   "work": "host-security-hardening",
+   "lesson": "검토 횟수에는 끝이 있고, 그 안에 통과했습니다.",
+   "steps": [
+    {
+     "at": "2026-12-25T08:35:02Z",
+     "m": 470,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 1차: 고치라고 함",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T08:56:56Z",
+     "m": 492,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 2차: 고치라고 함",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T10:42:12Z",
+     "m": 597,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 3차: 고치라고 함",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T10:52:42Z",
+     "m": 608,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 4차: 통과",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T10:53:03Z",
+     "m": 608,
+     "host": "서버",
+     "model": null,
+     "what": "merge 요청",
+     "source": "ont search merge act-rq-3b57dac94a9ab0060e4f79320feab8d4"
+    },
+    {
+     "at": "2026-12-25T10:53:54Z",
+     "m": 609,
+     "host": "서버",
+     "model": null,
+     "what": "거절: 겹친 파일 2개, Lead의 승인이 필요",
+     "source": "ont search merge act-rq-3b57dac94a9ab0060e4f79320feab8d4"
+    },
+    {
+     "at": "2026-12-25T10:58:08Z",
+     "m": 613,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 5차: 통과",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T11:01:32Z",
+     "m": 617,
+     "host": "서버",
+     "model": null,
+     "what": "merge 요청",
+     "source": "ont search merge act-rq-093c83c18afaf6afaf0b9306d04b9d27"
+    },
+    {
+     "at": "2026-12-25T11:03:06Z",
+     "m": 618,
+     "host": "GitHub",
+     "model": null,
+     "what": "GitHub 검사 통과 뒤 main에 합침 (16초)",
+     "source": "ont search merge act-rq-093c83c18afaf6afaf0b9306d04b9d27"
+    },
+    {
+     "at": "2026-12-25T11:09:21Z",
+     "m": 624,
+     "host": "서버",
+     "model": null,
+     "what": "서버에 설치됨",
+     "source": "ont search merge act-rq-093c83c18afaf6afaf0b9306d04b9d27 installed_at"
+    }
+   ]
+  },
+  {
+   "id": "install-then-use",
+   "title": "설치한 뒤 실제로 써 본 변경 #1121",
+   "work": "lc-cliffs-and-truth",
+   "lesson": "설치는 끝이 아닙니다. 써 본 기록까지가 한 길입니다. 다만 그 기록은 store가 아니라 파일에만 있습니다.",
+   "steps": [
+    {
+     "at": "2026-12-25T09:43:50Z",
+     "m": 539,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 1차: 통과",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T09:52:37Z",
+     "m": 548,
+     "host": "서버",
+     "model": null,
+     "what": "merge 요청",
+     "source": "ont search merge act-rq-2e0c0236db7daade79ce115c257e83c4"
+    },
+    {
+     "at": "2026-12-25T09:58:02Z",
+     "m": 553,
+     "host": "서버",
+     "model": null,
+     "what": "거절: 겹친 파일 1개, Lead의 승인이 필요",
+     "source": "ont search merge act-rq-2e0c0236db7daade79ce115c257e83c4"
+    },
+    {
+     "at": "2026-12-25T10:45:36Z",
+     "m": 601,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 2차: 통과",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T11:57:21Z",
+     "m": 672,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 3차: 통과",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T11:57:29Z",
+     "m": 672,
+     "host": "서버",
+     "model": null,
+     "what": "merge 요청",
+     "source": "ont search merge act-rq-f1d11f0c63bd989f5c24c5042a590933"
+    },
+    {
+     "at": "2026-12-25T12:10:25Z",
+     "m": 685,
+     "host": "GitHub",
+     "model": null,
+     "what": "GitHub 검사 통과 뒤 main에 합침 (724초)",
+     "source": "ont search merge act-rq-f1d11f0c63bd989f5c24c5042a590933"
+    },
+    {
+     "at": "2026-12-25T12:14:37Z",
+     "m": 690,
+     "host": "서버",
+     "model": null,
+     "what": "서버에 설치됨",
+     "source": "ont search merge act-rq-f1d11f0c63bd989f5c24c5042a590933 installed_at"
+    },
+    {
+     "at": "2026-12-25T12:16:17Z",
+     "m": 691,
+     "host": "서버",
+     "model": null,
+     "what": "실제 store에서 다시 읽어 전과 같은 값을 확인 (파일 기록만 있음)",
+     "source": "/root/workspace/work/lifecycle-work-form/research/use-1121/result.txt"
+    }
+   ]
+  },
+  {
+   "id": "server-pc-cloud",
+   "title": "한 변경이 GitHub에서 서버, PC, cloud로 간 길 #1071",
+   "work": "lc-opus56-brain",
+   "lesson": "합친 뒤 설치는 곳마다 따로 일어나고, cloud는 켜질 때 늦게 받습니다.",
+   "steps": [
+    {
+     "at": "2026-12-25T02:50:29Z",
+     "m": 125,
+     "host": "서버",
+     "model": "Sonnet",
+     "what": "검토 1차: 통과",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T02:57:27Z",
+     "m": 132,
+     "host": "서버",
+     "model": "Neon",
+     "what": "검토 2차: 통과",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T03:01:42Z",
+     "m": 137,
+     "host": "서버",
+     "model": null,
+     "what": "merge 요청",
+     "source": "ont search merge act-rq-f8f9742157fa12ca1045571611b77276"
+    },
+    {
+     "at": "2026-12-25T03:09:22Z",
+     "m": 144,
+     "host": "GitHub",
+     "model": null,
+     "what": "GitHub 검사 통과 뒤 main에 합침 (415초)",
+     "source": "ont search merge act-rq-f8f9742157fa12ca1045571611b77276"
+    },
+    {
+     "at": "2026-12-25T03:10:36Z",
+     "m": 146,
+     "host": "서버",
+     "model": null,
+     "what": "ont 설치: 서버",
+     "source": "ont search install act-rq-60215ea2f05754308853902be0df3b3d"
+    },
+    {
+     "at": "2026-12-25T03:11:08Z",
+     "m": 146,
+     "host": "PC",
+     "model": null,
+     "what": "ont 설치: PC",
+     "source": "ont search install act-rq-0fdb4cf3aed628129faf055c3296195f"
+    },
+    {
+     "at": "2026-12-25T03:11:40Z",
+     "m": 147,
+     "host": "PC",
+     "model": null,
+     "what": "ont 설치: PC (미리 두는 자리)",
+     "source": "ont search install act-rq-656a1653f93f267dc1a0e75cd3af09ee"
+    },
+    {
+     "at": "2026-12-25T03:14:50Z",
+     "m": 150,
+     "host": "서버",
+     "model": null,
+     "what": "서버에 설치됨",
+     "source": "ont search merge act-rq-f8f9742157fa12ca1045571611b77276 installed_at"
+    },
+    {
+     "at": "2026-12-25T04:49:07Z",
+     "m": 244,
+     "host": "cloud",
+     "model": null,
+     "what": "ont 설치: cloud",
+     "source": "ont search install act-rq-3a683009a2d3436a014ba4357c7f8dcc"
+    }
+   ]
+  },
+  {
+   "id": "pc-to-server",
+   "title": "PC에서 만든 것이 GitHub를 거쳐 서버에 설치된 길 #1112",
+   "work": "lc-one-work-form",
+   "lesson": "만드는 곳(PC), 검사하고 합치는 곳(GitHub), 돌아가는 곳(서버)이 다릅니다. 작성 run과 #1112의 연결은 작업 이름(N4 PC patch)으로 맞춘 것이라 추정입니다.",
+   "steps": [
+    {
+     "at": "2026-12-25T07:04:59Z",
+     "m": 380,
+     "host": "PC",
+     "model": "Helium",
+     "what": "작성 시작 (추정 연결)",
+     "source": "/root/workspace/work/lifecycle-work-form/orders/N4-pc-patch.answer.md.run.json"
+    },
+    {
+     "at": "2026-12-25T07:26:59Z",
+     "m": 402,
+     "host": "PC",
+     "model": "Helium",
+     "what": "작성 끝",
+     "source": "ont search run act-rq-2faaa90136430d4aa34975a087f10245"
+    },
+    {
+     "at": "2026-12-25T08:09:19Z",
+     "m": 444,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 1차: 고치라고 함",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T08:50:49Z",
+     "m": 486,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 2차: 고치라고 함",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T09:09:12Z",
+     "m": 504,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 3차: 통과",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T09:13:07Z",
+     "m": 508,
+     "host": "서버",
+     "model": null,
+     "what": "merge 요청",
+     "source": "ont search merge act-rq-52fc4c29bd342ca824cf6ba9e6f53fc5"
+    },
+    {
+     "at": "2026-12-25T09:29:22Z",
+     "m": 524,
+     "host": "GitHub",
+     "model": null,
+     "what": "GitHub 검사 통과 뒤 main에 합침 (668초)",
+     "source": "ont search merge act-rq-52fc4c29bd342ca824cf6ba9e6f53fc5"
+    },
+    {
+     "at": "2026-12-25T09:32:38Z",
+     "m": 528,
+     "host": "서버",
+     "model": null,
+     "what": "서버에 설치됨",
+     "source": "ont search merge act-rq-52fc4c29bd342ca824cf6ba9e6f53fc5 installed_at"
+    }
+   ]
+  },
+  {
+   "id": "owner-bypass",
+   "title": "주인님 말씀으로 같은 계열 검토를 허락한 변경 #1130",
+   "work": "host-security-hardening",
+   "lesson": "원칙은 다른 계열의 검토입니다. 벗어날 때는 주인님 말씀이 기록에 남고, 그 대상 하나에만 쓰입니다.",
+   "steps": [
+    {
+     "at": "2026-12-25T16:02:28Z",
+     "m": 917,
+     "host": "서버",
+     "model": null,
+     "what": "주인님이 말씀하심 (본문은 옮기지 않음)",
+     "source": "store request act-rq-e221944922350b53885052c8ac533c77"
+    },
+    {
+     "at": "2026-12-25T16:04:26Z",
+     "m": 919,
+     "host": "서버",
+     "model": null,
+     "what": "주인님 말씀을 근거로 예외를 기록",
+     "source": "ont log grant_owner_word act-rq-931ac6031a4c448ef07cf5ca9181b1d1"
+    },
+    {
+     "at": "2026-12-25T16:05:24Z",
+     "m": 920,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 1차: 통과",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T16:05:30Z",
+     "m": 920,
+     "host": "서버",
+     "model": null,
+     "what": "merge 요청",
+     "source": "ont search merge act-rq-a958f7518f55849f271d3e7bce16559e"
+    },
+    {
+     "at": "2026-12-25T16:12:17Z",
+     "m": 927,
+     "host": "GitHub",
+     "model": null,
+     "what": "GitHub 검사 통과 뒤 main에 합침 (367초)",
+     "source": "ont search merge act-rq-a958f7518f55849f271d3e7bce16559e"
+    },
+    {
+     "at": "2026-12-25T16:13:59Z",
+     "m": 929,
+     "host": "서버",
+     "model": null,
+     "what": "서버에 설치됨",
+     "source": "ont search merge act-rq-a958f7518f55849f271d3e7bce16559e installed_at"
+    },
+    {
+     "at": "2026-12-25T16:16:00Z",
+     "m": 931,
+     "host": "PC",
+     "model": null,
+     "what": "새 기준으로 PC 여유 메모리를 처음 읽음",
+     "source": "note of intent host-security-hardening"
+    }
+   ]
+  },
+  {
+   "id": "cost-gate",
+   "title": "비용 확인 전까지 닫힌 관문",
+   "work": "lc-opus56-brain",
+   "lesson": "돈이 걸린 문은 주인님이 직접 확인해야 열립니다. 이번에는 4분 30초 만에 열렸습니다.",
+   "steps": [
+    {
+     "at": "2026-12-25T11:20:56Z",
+     "m": 636,
+     "host": "서버",
+     "model": null,
+     "what": "유료 Google 사용을 멈춤 (hold)",
+     "source": "ont search hold act-rq-705e007e5acde83f19c09f88617ecc77"
+    },
+    {
+     "at": "2026-12-25T11:25:03Z",
+     "m": 640,
+     "host": "서버",
+     "model": null,
+     "what": "주인님이 말씀하심 (본문은 옮기지 않음)",
+     "source": "store request act-rq-e5a215e3665aa9827614edc8cdc2ab55"
+    },
+    {
+     "at": "2026-12-25T11:25:25Z",
+     "m": 640,
+     "host": "서버",
+     "model": null,
+     "what": "주인님 말씀을 근거로 예외를 기록",
+     "source": "ont log grant_owner_word act-rq-63cf6598f5f859f9dba4e1274e5b630a"
+    },
+    {
+     "at": "2026-12-25T11:25:26Z",
+     "m": 640,
+     "host": "서버",
+     "model": null,
+     "what": "hold를 풂",
+     "source": "ont log lift_hold"
+    },
+    {
+     "at": "2026-12-25T21:35:12Z",
+     "m": 1250,
+     "host": "서버",
+     "model": null,
+     "what": "관문을 돌보는 서비스가 실패함",
+     "source": "journalctl -u cloud-cost-gate.service"
+    },
+    {
+     "at": "2026-12-25T22:35:23Z",
+     "m": 1310,
+     "host": "서버",
+     "model": null,
+     "what": "다시 실패함",
+     "source": "journalctl -u cloud-cost-gate.service"
+    }
+   ]
+  },
+  {
+   "id": "waived",
+   "title": "주인님 말씀으로 성공 기준 세 개를 뺀 일",
+   "work": "lc-github-cicd",
+   "lesson": "하지 않기로 한 것도 지우지 않고 waived로 남습니다.",
+   "steps": [
+    {
+     "at": "2026-12-25T07:25:25Z",
+     "m": 400,
+     "host": "서버",
+     "model": null,
+     "what": "주인님이 말씀하심 (본문은 옮기지 않음)",
+     "source": "store request act-rq-c20d5fd6ffc96fe4c86e7f31429fc288"
+    },
+    {
+     "at": "2026-12-25T07:26:43Z",
+     "m": 402,
+     "host": "서버",
+     "model": null,
+     "what": "성공 기준 하나를 waived로 기록",
+     "source": "ont log waive_criterion act-rq-dbb18343bfacb63f488fe7b587a7a2a0"
+    },
+    {
+     "at": "2026-12-25T07:26:44Z",
+     "m": 402,
+     "host": "서버",
+     "model": null,
+     "what": "성공 기준 하나를 waived로 기록",
+     "source": "ont log waive_criterion act-rq-8e6ff40b3b0c2e20901fda0199bc0dd9"
+    },
+    {
+     "at": "2026-12-25T07:26:44Z",
+     "m": 402,
+     "host": "서버",
+     "model": null,
+     "what": "성공 기준 하나를 waived로 기록",
+     "source": "ont log waive_criterion act-rq-c3199e7a8d23f27ec759dfd41523ff71"
+    }
+   ]
+  },
+  {
+   "id": "conflict-redo",
+   "title": "충돌로 돌아온 뒤 다시 합친 변경 #1089",
+   "work": "lc-one-work-form",
+   "lesson": "충돌은 main이 먼저 움직였다는 뜻입니다. 다시 맞추고 다시 검토합니다.",
+   "steps": [
+    {
+     "at": "2026-12-25T04:25:36Z",
+     "m": 221,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 1차: 통과",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T04:34:06Z",
+     "m": 229,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 2차: 통과",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T04:36:59Z",
+     "m": 232,
+     "host": "서버",
+     "model": null,
+     "what": "merge 요청",
+     "source": "ont search merge act-rq-be3108b0c266161e79c4c10fc849f06f"
+    },
+    {
+     "at": "2026-12-25T05:16:38Z",
+     "m": 272,
+     "host": "서버",
+     "model": null,
+     "what": "거절: main과 충돌",
+     "source": "ont search merge act-rq-be3108b0c266161e79c4c10fc849f06f"
+    },
+    {
+     "at": "2026-12-25T05:27:09Z",
+     "m": 282,
+     "host": "서버",
+     "model": "Opus",
+     "what": "검토 3차: 통과",
+     "source": "ont log start/close_unit_review"
+    },
+    {
+     "at": "2026-12-25T05:28:40Z",
+     "m": 284,
+     "host": "서버",
+     "model": null,
+     "what": "merge 요청",
+     "source": "ont search merge act-rq-286a3646f8622935e5532978869bbc74"
+    },
+    {
+     "at": "2026-12-25T05:47:10Z",
+     "m": 302,
+     "host": "GitHub",
+     "model": null,
+     "what": "GitHub 검사 통과 뒤 main에 합침 (292초)",
+     "source": "ont search merge act-rq-286a3646f8622935e5532978869bbc74"
+    },
+    {
+     "at": "2026-12-25T05:48:05Z",
+     "m": 303,
+     "host": "서버",
+     "model": null,
+     "what": "서버에 설치됨",
+     "source": "ont search merge act-rq-286a3646f8622935e5532978869bbc74 installed_at"
+    }
+   ]
+  }
+ ]
+}

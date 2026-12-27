@@ -1,0 +1,21 @@
+{
+ "about": "Every decision of the store recorded at or after START (kind decision), full record, references shortened to keys.",
+ "start": "2026-12-25T00:44:32Z",
+ "now": "2026-12-26T00:35:22Z",
+ "count": 1,
+ "decisions": [
+  {
+   "at": "2026-12-25T04:37:24Z",
+   "basis": "palantir/docs/apollo/core/plans-and-constraints.md:42-44 (plans evaluated continuously, issued when constraints hold); anthropic/writing/engineering/redesigning-source-control.md:120; work/lifecycle-work-form/research/train/facts.md",
+   "due_at": "2027-01-01T05:00:00Z",
+   "expected": "p50 of the seconds from one close to the next start, with a queue, below 20 over the next 20 queued merges (today 76, n=44); no merge landed without rust success on its own candidate. If over 100 landings the seconds queued still exceed the seconds of the checks, decide on one ahead.",
+   "intent": "lc-one-work-form",
+   "kind": "defer",
+   "reason": "Simulated on the recorded arrivals (last 40): p90 1321 s today, 1169 s with the drain, 989 s with a check 60 s shorter as well; one ahead without the shorter check 876 s. Both counsels, blind to each other, chose this order: it helps with one revert as way back, while one ahead adds an unlanded base, branches to clean and a fuller check. It changed the Lead's first answer (one ahead second).",
+   "session": "4543ef79-0fae-48a6-a95b-ef407f1b158c",
+   "statement": "The merge train first serves its queue without the timer gap, on every trunk, and asks for the check result every 10 s. A shorter hosted check comes next. Checking one candidate ahead stays excluded (merge.md, Not included) and is decided on new readings. No batch, no gate change.",
+   "undo": "Revert the pull request of the drain; the timer serves one merge a pass again.",
+   "key": "dec-train-drain-before-look-ahead-20261225"
+  }
+ ]
+}
