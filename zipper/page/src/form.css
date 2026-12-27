@@ -463,6 +463,15 @@
     800 16px/22px 'Gothic A1',
     sans-serif;
 }
+/* the ribbon of a copied answer lies where this line stands */
+.f-zip .read:has(> .tape) > .lift {
+  visibility: hidden;
+}
+@media (hover: none) {
+  .f-zip .shut small {
+    display: none;
+  }
+}
 .f-zip .up {
   display: inline-block;
   font:
@@ -1023,6 +1032,31 @@
   width: auto;
   margin: 0 0 4px;
   text-align: left;
+}
+/* one act is one line: its time, then what was done */
+.slim .f-zip section.ln {
+  display: grid;
+  grid-template-columns: 62px 1fr;
+  align-items: baseline;
+}
+.slim .f-zip section.ln aside.l {
+  grid-column: 1;
+  margin: 0;
+}
+.slim .f-zip section.ln aside.r {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+.slim .f-zip section.ln p {
+  grid-column: 2;
+}
+.slim .f-zip section.ln aside.l b {
+  display: block;
+  margin: 0;
+}
+.slim .f-zip section.ln[data-r] aside.l,
+.slim .f-zip section.ln[data-r] p {
+  grid-row: 2;
 }
 .slim .f-zip aside i,
 .slim .f-zip aside b,

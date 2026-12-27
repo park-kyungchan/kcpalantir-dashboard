@@ -219,10 +219,18 @@ function printFacts(p, P, X, y, end, facts) {
   });
   return { rects, y: y - HEAD.line * k };
 }
+// a window handled by fingers alone: then no key is named
+const noKeys = () => typeof matchMedia === 'function' && matchMedia('(hover: none)').matches;
 // the words of the button for the list (90-list.js) and its key in a frame: printed, so that they lie on ironed cloth like all others
 function printKey(p, P, right, y) {
   const k = P.k,
-    w = 17 * k;
+    w = 17 * k,
+    f = p.font(700, D.type.size.tab);
+  if (noKeys()) {
+    const t = p.wide('글로 보기', f);
+    p.text('글로 보기', right, y, f, 0, 1, 'right');
+    return printSeam(p, P, right - t, y - 6 * k, t);
+  }
   p.text('L', right - w / 2, y, p.font(800, 16, D.type.latin), 0, 1, 'center');
   p.shape(
     [
@@ -235,7 +243,7 @@ function printKey(p, P, right, y) {
     0,
     1
   );
-  p.text('글로 보기', right - w - 8 * k, y, p.font(700, D.type.size.tab), 0, 1, 'right');
+  p.text('글로 보기', right - w - 8 * k, y, f, 0, 1, 'right');
 }
 // lines that belong together and are pressed as one; on a patch of the signal colour when they press him
 function printBlock(p, P, X, y, ls, loud) {

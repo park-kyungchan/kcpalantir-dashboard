@@ -49,7 +49,8 @@ function fitWindow(S) {
     H = (S.H = S.pan ? Math.max(hw < D.pan.phone ? D.pan.tall : D.stage[1], Math.floor(hh / s)) : Math.round(hh / s));
   S.window = [hw, hh];
   S.see = Math.min(W, Math.floor(hw / s));
-  host0.classList.toggle('slim', S.see < D.pan.slim); // no room beside the column: the side notes stand above their text
+  S.slim = S.see < D.pan.slim;
+  host0.classList.toggle('slim', S.slim); // no room beside the column: the side notes stand above their text
   el.style.setProperty('--seen', S.see + 'px');
   el.style.setProperty('--u', unit(W, H));
   el.style.width = W + 'px';
@@ -161,7 +162,10 @@ function placeDoll(S, o) {
     g.position.set(mix(p[0], q[0], z.open), mix(p[1] + 15, q[1] - 10, z.open), D.doll.z);
   } else g.position.set(p[0], p[1] + 15, D.doll.z);
   g.visible =
-    !zs.openZ || zs.openZ === z || Math.abs(g.position.x) > Math.min(D.eye.max, S.W * D.eye.half) * zs.openZ.open + 40;
+    !zs.openZ ||
+    // where the text fills the window nobody but the Lead of the opened work may stand there: a helper would stand on the words
+    (zs.openZ === z && !(S.slim && z.open > 0.2 && (o.j || o.worker != null))) ||
+    Math.abs(g.position.x) > Math.min(D.eye.max, S.W * D.eye.half) * zs.openZ.open + 40;
   g.rotation.z = z.swing * 0.55;
   g.rotation.x = 0.04;
 }

@@ -12,5 +12,8 @@ Read the files named for its id in text/sources.json, repair text/texts.json whe
 ## When the page says that a question has no words
 The Lead who asked writes them: `ap-observatory-page words put` (its --help has the form). text/waits.json holds only those written by hand before 2026-12-27.
 
+## Look
+Picture and hand test: `cloud-look <page>/pc live.mjs` after a build copied to pc/site; phone 390x780 with a finger, PC 1440x844.
+
 ## Limits
 Never merge this branch to main: each push to main deploys kcpalantir.tech, and the owner has not said the word. No pupil's name, credential, sum of money or screen content in any text.
