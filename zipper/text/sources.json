@@ -1,7 +1,7 @@
 {
  "about": "What each explanation of texts.json rests on: files in force on the server and passages that must still stand in them. Whoever repairs an explanation reads its files again and renews this list (tools: ../LIVE.md).",
  "v": "observatory-sources/v1",
- "checked_at": "2026-12-27T04:46:00Z",
+ "checked_at": "2026-12-27T04:56:29Z",
  "items": [
   {
    "id": "step-request",
@@ -11,19 +11,22 @@
      "passages": [
       "Words read from a record are stored with `words_verified` true, `record` the record's path and `said_at` the line's own time to the second with `Z`.",
       "before the agent's first tool call it records the human prompt from the hook's input"
-     ]
+     ],
+     "sha256": "203f26d6ae3fa6a76066e964bf978e19ad493d90a3b8fc1924f5d683b969ed71"
     },
     {
      "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
      "passages": [
       "- **H**: hard to undo: the list of the skill `lead`, step Design."
-     ]
+     ],
+     "sha256": "451080f94bc52eda9a02c3f26a97ea019759b4d7a69faa107bad5a000dab4e69"
     },
     {
      "path": "/root/.agents/skills/lead/SKILL.md",
      "passages": [
       "What a worker, a reviewer, a counsel, or another Lead, the Lead of the whole included, says is a claim. Only the owner's typed words, quoted with their request, bind"
-     ]
+     ],
+     "sha256": "8dd81aff3b59acec0499c8eff0001ea7211418278c0e6143b1b59763f7694cbf"
     }
    ]
   },
@@ -36,7 +39,8 @@
       "Do not ask what a source already answers; show it as a fact that he can correct.",
       "The one counsel over the whole work also reads the questions: which is missing, which default leans, which one a source already answers.",
       "At most five questions of a round, those that decide the design, carry `\"first\": true`: the page shows no recommendation there until he has answered, and an unanswered one stays open."
-     ]
+     ],
+     "sha256": "726dbeaeb2b18b4c639a22262df14f8cc2ed955448ab309cd4ec1bdac12f491f"
     }
    ]
   },
@@ -49,13 +53,15 @@
       "applies `draft_intent` with `intent`, `outcome`, `first_user`, `origin` and the optional `why`, `not_included`, `constraints`",
       "one criterion of its own when the `statement` of none of them begins with `First use:`",
       "`confirm` has exactly one of `by` (applies `confirm_intent`, without `expected`) and `delegation` with `reason` (applies `confirm_intent_delegated` under R9 and R10)."
-     ]
+     ],
+     "sha256": "db0c3990bb644eacb3dcb9b3ba28786d653cf3485905263c48c8e9527644e9f2"
     },
     {
      "path": "/root/.agents/AGENTS.md",
      "passages": [
       "Before you settle an intent, a design, a plan, a deployment or anything else that affects the whole host, take counsel once over the whole work, not once for each decision, from a fresh Opus 5.6 run"
-     ]
+     ],
+     "sha256": "437e78eb4f77395dc0b5946745d7837d1355c729e766a14789921e27da130ec6"
     }
    ]
   },
@@ -66,26 +72,30 @@
      "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
      "passages": [
       "only for work that is hard to undo, or a frame or contract shared by three or more orders"
-     ]
+     ],
+     "sha256": "451080f94bc52eda9a02c3f26a97ea019759b4d7a69faa107bad5a000dab4e69"
     },
     {
      "path": "/root/.agents/skills/lead/SKILL.md",
      "passages": [
       "One file: the decision stands in the first 30 lines and the rest is as long as its facts and failure cases need.",
       "A design or a plan that later work rests on is first written by a fresh Opus run from the owner's words and the raw sources"
-     ]
+     ],
+     "sha256": "8dd81aff3b59acec0499c8eff0001ea7211418278c0e6143b1b59763f7694cbf"
     },
     {
      "path": "/root/.agents/AGENTS.md",
      "passages": [
       "Gemini gives no counsel; `agy-print` is for checking facts, not counsel."
-     ]
+     ],
+     "sha256": "437e78eb4f77395dc0b5946745d7837d1355c729e766a14789921e27da130ec6"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/intent.md",
      "passages": [
       "It applies `name_design` with `intent` and `design`"
-     ]
+     ],
+     "sha256": "db0c3990bb644eacb3dcb9b3ba28786d653cf3485905263c48c8e9527644e9f2"
     }
    ]
   },
@@ -96,7 +106,8 @@
      "path": "/root/.agents/skills/lead/SKILL.md",
      "passages": [
       "numbered rules in `specs/` of the repository, never in the task directory, each named by a test."
-     ]
+     ],
+     "sha256": "8dd81aff3b59acec0499c8eff0001ea7211418278c0e6143b1b59763f7694cbf"
     },
     {
      "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
@@ -104,13 +115,15 @@
       "All else: spec and code in one pull request.",
       "He sees what he will notice as cases on the design page, never rule text.",
       "H: the rules land first, alone, as `[draft]`, before any code is ordered; a fresh Opus 5.6 run that did not write them accepts them."
-     ]
+     ],
+     "sha256": "451080f94bc52eda9a02c3f26a97ea019759b4d7a69faa107bad5a000dab4e69"
     },
     {
      "path": "/root/.agents/AGENTS.md",
      "passages": [
       "The reviewer is always Opus 5.6, in a fresh run that did not write the change"
-     ]
+     ],
+     "sha256": "437e78eb4f77395dc0b5946745d7837d1355c729e766a14789921e27da130ec6"
     }
    ]
   },
@@ -122,13 +135,15 @@
      "passages": [
       "with several pull requests one file, `<task directory>/PLAN.md`: their order, the test of each and the way back, shown to him on the same kind of page.",
       "who uses it first, the test that decides, the files it may change, the way back."
-     ]
+     ],
+     "sha256": "8dd81aff3b59acec0499c8eff0001ea7211418278c0e6143b1b59763f7694cbf"
     },
     {
      "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
      "passages": [
       "| Design, plan | **DESIGN.md** and **PLAN.md** here; the intent names them |"
-     ]
+     ],
+     "sha256": "451080f94bc52eda9a02c3f26a97ea019759b4d7a69faa107bad5a000dab4e69"
     }
    ]
   },
@@ -140,25 +155,29 @@
      "passages": [
       "These checkouts can lag, so read a file with `git -C /root/workspace/platforms/<repo> show origin/main:<path>` and edit only in a worktree of your own.",
       "What a person sees or handles is designed, built, repaired and judged by Opus 5.6 alone (skill `front-end`); no other model takes any part, above all no Gemini."
-     ]
+     ],
+     "sha256": "437e78eb4f77395dc0b5946745d7837d1355c729e766a14789921e27da130ec6"
     },
     {
      "path": "/root/.agents/runtime-references/BUILD-AND-DELIVERY.md",
      "passages": [
       "Cargo, `./check` and test suites run only this way, because this host has two processors and its provider slows it down when they stay busy."
-     ]
+     ],
+     "sha256": "3f983b7063a7ac598f007a808b948413846fa9d4b5672545a2d6ac738309cd8e"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/ontology/work.schema.json",
      "passages": [
       "One stage of one agent: who ran, on what, how long, how many tokens. start_run, then close_run."
-     ]
+     ],
+     "sha256": "c9aad8166a5acda438a318db71866c40a28c20aa409360c98d66d0d3297f6434"
     },
     {
      "path": "/root/.agents/skills/lead/SKILL.md",
      "passages": [
       "What fails twice is an order cut wrongly: cut it smaller for Helium, and what fails again goes to a fresh Opus."
-     ]
+     ],
+     "sha256": "8dd81aff3b59acec0499c8eff0001ea7211418278c0e6143b1b59763f7694cbf"
     }
    ]
   },
@@ -170,25 +189,29 @@
      "passages": [
       "unless some line after the second line names a location of the form `<path>:<line>`: a path token with a slash or a dot extension, a colon and digits",
       "`ap review close` accepts `review` as either a complete `review` object id or a plain key string"
-     ]
+     ],
+     "sha256": "4a2123c053820ee34372479ce88c72d7400796e9332397273ad44e57d70b1d47"
     },
     {
      "path": "/root/.agents/runtime-references/BUILD-AND-DELIVERY.md",
      "passages": [
       "The full suite runs on GitHub as the required check `rust`;"
-     ]
+     ],
+     "sha256": "3f983b7063a7ac598f007a808b948413846fa9d4b5672545a2d6ac738309cd8e"
     },
     {
      "path": "/root/.agents/skills/lead/SKILL.md",
      "passages": [
       "a fresh Opus 5.6 run that did not write it (effort low, medium or high by complexity)"
-     ]
+     ],
+     "sha256": "8dd81aff3b59acec0499c8eff0001ea7211418278c0e6143b1b59763f7694cbf"
     },
     {
      "path": "/root/.agents/AGENTS.md",
      "passages": [
       "and a guarded change written by Opus also needs the owner's word for that pull request"
-     ]
+     ],
+     "sha256": "437e78eb4f77395dc0b5946745d7837d1355c729e766a14789921e27da130ec6"
     }
    ]
   },
@@ -201,7 +224,8 @@
       "one worker, the train, lands the queued merges of a branch one at a time, each on the branch's present tip",
       "and applies `request_merge` with the pull request's branch name and the role of its caller.",
       "In mode `up_to_date` the passed required check of the head stands for the candidate tree and no check is started;"
-     ]
+     ],
+     "sha256": "53c8e43f18a1244559113d354c83f977ac052e498ce6713cf3283902e786b3a1"
     }
    ]
   },
@@ -213,19 +237,22 @@
      "passages": [
       "After the merge, `ap deliver` installs `ap`, the engine, the schema, `content/` and the host configuration of `lifecycle-platform` without a call from you.",
       "`academy-platform` is installed by hand with its `scripts/deliver-host.sh`, and `--undo` takes it back."
-     ]
+     ],
+     "sha256": "3f983b7063a7ac598f007a808b948413846fa9d4b5672545a2d6ac738309cd8e"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/deliver.md",
      "passages": [
       "every attempt is an `install` object of the store, the pair is rolled back by the command itself when the installers leave it at no single commit"
-     ]
+     ],
+     "sha256": "72c59309f4c19e871aa21f2665e5498fc8686a10a1eece7cae2164e3d64127b4"
     },
     {
      "path": "/root/.agents/AGENTS.md",
      "passages": [
       "Merged, installed, loaded and used are four different facts, and each needs its own evidence."
-     ]
+     ],
+     "sha256": "437e78eb4f77395dc0b5946745d7837d1355c729e766a14789921e27da130ec6"
     }
    ]
   },
@@ -237,25 +264,29 @@
      "passages": [
       "Done means that a named person or program used it once and the reading is recorded.",
       "Who builds a thing neither writes nor judges its criterion"
-     ]
+     ],
+     "sha256": "8dd81aff3b59acec0499c8eff0001ea7211418278c0e6143b1b59763f7694cbf"
     },
     {
      "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
      "passages": [
       "an answer or a use that changes the outcome goes back to 4."
-     ]
+     ],
+     "sha256": "451080f94bc52eda9a02c3f26a97ea019759b4d7a69faa107bad5a000dab4e69"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/ontology/work.schema.json",
      "passages": [
       "open (not checked yet), pass, fail, or waived by the user."
-     ]
+     ],
+     "sha256": "c9aad8166a5acda438a318db71866c40a28c20aa409360c98d66d0d3297f6434"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/intent.md",
      "passages": [
       "The store's `close_intent` refuses `criterion_not_passed` while this or any other criterion is `open` or `fail`:"
-     ]
+     ],
+     "sha256": "db0c3990bb644eacb3dcb9b3ba28786d653cf3485905263c48c8e9527644e9f2"
     }
    ]
   },
@@ -266,26 +297,30 @@
      "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
      "passages": [
       "met: each criterion passed with its evidence; retired: no finding left under it"
-     ]
+     ],
+     "sha256": "451080f94bc52eda9a02c3f26a97ea019759b4d7a69faa107bad5a000dab4e69"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/intent.md",
      "passages": [
       "`retire` is refused `findings_left` (field `intent`, `after` null, nothing applied) while a finding in the state `open` or `planned` has the intent as its `intent`.",
       "`close` and `retire` `close_intent` and `retire_intent` with `reason`;"
-     ]
+     ],
+     "sha256": "db0c3990bb644eacb3dcb9b3ba28786d653cf3485905263c48c8e9527644e9f2"
     },
     {
      "path": "/root/.agents/skills/lead/references/forms.md",
      "passages": [
       "add `expected` (the command that reads the result, with today's value), `undo` and `due_at`, at most two weeks away."
-     ]
+     ],
+     "sha256": "73558a78683ad69caa7c62b0faeb41e12dc55de0efd5de9e2069a432066d8712"
     },
     {
      "path": "/root/.agents/AGENTS.md",
      "passages": [
       "Only the user can accept an act that cannot be undone, sign in, pay, or change the goal."
-     ]
+     ],
+     "sha256": "437e78eb4f77395dc0b5946745d7837d1355c729e766a14789921e27da130ec6"
     }
    ]
   },
@@ -296,25 +331,29 @@
      "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
      "passages": [
       "The user's words, intent, criteria, decisions, the next step, holds, verdicts | the store (`ap request`, `ap intent`, `ap status`)"
-     ]
+     ],
+     "sha256": "451080f94bc52eda9a02c3f26a97ea019759b4d7a69faa107bad5a000dab4e69"
     },
     {
      "path": "/root/.agents/skills/lead/SKILL.md",
      "passages": [
       "Reading the user's requests, interview, intent, criteria, design, plan, orders, judging results | you, the Brain (Opus 5.6) | server"
-     ]
+     ],
+     "sha256": "8dd81aff3b59acec0499c8eff0001ea7211418278c0e6143b1b59763f7694cbf"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/deploy/README.md",
      "passages": [
       "`ap-merge.timer` (`OnBootSec=1min`, `OnUnitInactiveSec=1min`) runs the dispatcher every minute as the retry after an error"
-     ]
+     ],
+     "sha256": "c25940051c1024ad1b980258680ffd1d8a82602f44ece0d1b562d56f6d2561a6"
     },
     {
      "path": "/root/.agents/runtime-references/BUILD-AND-DELIVERY.md",
      "passages": [
       "Cargo, `./check` and test suites run only this way, because this host has two processors and its provider slows it down when they stay busy."
-     ]
+     ],
+     "sha256": "3f983b7063a7ac598f007a808b948413846fa9d4b5672545a2d6ac738309cd8e"
     }
    ]
   },
@@ -327,13 +366,15 @@
       "so 7 on the PC of 22 processors, of which a check sees 14 (R48)",
       "The available memory, in MB rounded down, is `MemAvailable` of `/proc/meminfo` in the remote Linux (WSL on the PC or cloud host)",
       "the PC answers a probe through `tailscale ssh` with its CPU count, its one-minute load average and its available memory"
-     ]
+     ],
+     "sha256": "71be0f0f6e33da3fb062543d1320af1bd3fbb49cd7e5d26fd0611211226b126e"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/observatory.md",
      "passages": [
       "Nobody watches the PC and the cloud for failures, so both are null, and null is not \"no alert\"."
-     ]
+     ],
+     "sha256": "8db17a605b683c422f581498d470aa1ecceeef9924e0331a73b9bbcb2fee58f9"
     }
    ]
   },
@@ -345,19 +386,22 @@
      "passages": [
       "After its wait, and at once for `pc_held`, `pc_unreachable`, `pc_lost` (R11) and an engine that cannot be renewed (R19), the call goes to the cloud host by R4",
       "the VM's longest possible single run: 3-hour hard stop plus 10-minute idle stop"
-     ]
+     ],
+     "sha256": "71be0f0f6e33da3fb062543d1320af1bd3fbb49cd7e5d26fd0611211226b126e"
     },
     {
      "path": "/root/.agents/skills/lead/SKILL.md",
      "passages": [
       "with drawing on gce-checks (hosts.cloud, [BUILD-AND-DELIVERY.md](../../runtime-references/BUILD-AND-DELIVERY.md))"
-     ]
+     ],
+     "sha256": "8dd81aff3b59acec0499c8eff0001ea7211418278c0e6143b1b59763f7694cbf"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/watch.md",
      "passages": [
       "`drift` also checks the `ont` binary in the PC checks account (and, when `hosts.cloud` is present in the policy, in the cloud checks account)"
-     ]
+     ],
+     "sha256": "49e4bfb77740c9bfa3eb1dd52be762c45b9d94c2279ec5efbb549f9315265898"
     }
    ]
   },
@@ -368,25 +412,29 @@
      "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
      "passages": [
       "| Spec | `specs/` of the repository |"
-     ]
+     ],
+     "sha256": "451080f94bc52eda9a02c3f26a97ea019759b4d7a69faa107bad5a000dab4e69"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/ontology/README.md",
      "passages": [
       "`check_run`, `record_check_run`, `sql_ci_flow` and `sql_waste` say that nothing writes check runs since pull request 958."
-     ]
+     ],
+     "sha256": "ab72b5730203c8749e3cc4bc34f99d9bf5ba0818575f89307d41577ec975858a"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/ci.md",
      "passages": [
       "With `run_rust=false`, `lint` runs `./check content --jobs 4` once and `python`, `python-pg`, `test` and `engine-tree` are skipped."
-     ]
+     ],
+     "sha256": "3957f1854430382c9649a683384f62ca4bbd0c4ca19a09bc373ce9696ad69ae4"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/merge.md",
      "passages": [
       "In mode `up_to_date` the passed required check of the head stands for the candidate tree and no check is started"
-     ]
+     ],
+     "sha256": "53c8e43f18a1244559113d354c83f977ac052e498ce6713cf3283902e786b3a1"
     }
    ]
   },
@@ -397,25 +445,29 @@
      "path": "/root/.agents/skills/lead/references/forms.md",
      "passages": [
       "objects, links and actions as Palantir means them, not a taxonomy."
-     ]
+     ],
+     "sha256": "73558a78683ad69caa7c62b0faeb41e12dc55de0efd5de9e2069a432066d8712"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/specs/ap/merge.md",
      "passages": [
       "When no source names one (the request, the review, or the unit that R2 carries) the merge is queued without an intent and is not refused"
-     ]
+     ],
+     "sha256": "53c8e43f18a1244559113d354c83f977ac052e498ce6713cf3283902e786b3a1"
     },
     {
      "path": "/root/workspace/platforms/lifecycle-platform/ontology/README.md",
      "passages": [
       "source-owned types; actions alone write the Ontology-owned types."
-     ]
+     ],
+     "sha256": "ab72b5730203c8749e3cc4bc34f99d9bf5ba0818575f89307d41577ec975858a"
     },
     {
      "path": "/root/.agents/runtime-references/TASK-DIRECTORY.md",
      "passages": [
       "| 13 First use | what one real use showed | its criterion in the store | never |"
-     ]
+     ],
+     "sha256": "451080f94bc52eda9a02c3f26a97ea019759b4d7a69faa107bad5a000dab4e69"
     }
    ]
   },
@@ -427,7 +479,8 @@
      "passages": [
       "start a design or a decision at the corpus: Palantir's for the Ontology and the platform, Anthropic's for agents, context and harnesses.",
       "Name its `path:line` or what you searched in vain."
-     ]
+     ],
+     "sha256": "437e78eb4f77395dc0b5946745d7837d1355c729e766a14789921e27da130ec6"
     }
    ]
   },
@@ -438,15 +491,76 @@
      "path": "/root/workspace/platforms/lifecycle-platform/deploy/README.md",
      "passages": [
       "Lifting the hold (`lift_hold`) requires the owner's word (`grant_owner_word` with `act_class: \"hold_lift\"`)"
-     ]
+     ],
+     "sha256": "c25940051c1024ad1b980258680ffd1d8a82602f44ece0d1b562d56f6d2561a6"
     },
     {
      "path": "/root/.agents/skills/lead/SKILL.md",
      "passages": [
       "An approval counts only for the act and the target it names, comes as a message that the user types, never through a question dialog"
-     ]
+     ],
+     "sha256": "8dd81aff3b59acec0499c8eff0001ea7211418278c0e6143b1b59763f7694cbf"
     }
    ]
   }
- ]
+ ],
+ "known": {
+  "units": [
+   "ap-bypass-audit.service",
+   "ap-bypass-audit.timer",
+   "ap-credit-feed.service",
+   "ap-credit-feed.timer",
+   "ap-dashboard-feed.service",
+   "ap-dashboard-feed.timer",
+   "ap-deliver.service",
+   "ap-deliver.timer",
+   "ap-disk-series.service",
+   "ap-disk-series.timer",
+   "ap-door.service",
+   "ap-live-copy.service",
+   "ap-live-copy.timer",
+   "ap-load-series.service",
+   "ap-load-series.timer",
+   "ap-measure-sessions.service",
+   "ap-measure-sessions.timer",
+   "ap-merge.service",
+   "ap-merge.timer",
+   "ap-merge@.service",
+   "ap-observatory-record.service",
+   "ap-observatory-record.timer",
+   "ap-pc-memory.service",
+   "ap-pc-memory.timer",
+   "ap-pg-dump-hot.service",
+   "ap-pg-dump-hot.timer",
+   "ap-pg-dump.service",
+   "ap-pg-dump.timer",
+   "ap-pg.service",
+   "ap-pupil-terms.service",
+   "ap-pupil-terms.timer",
+   "ap-quota-feed.service",
+   "ap-quota-feed.timer",
+   "ap-record-triage.service",
+   "ap-record-triage.timer",
+   "ap-restore-drill-academy.service",
+   "ap-restore-drill-academy.timer",
+   "ap-restore-drill.service",
+   "ap-restore-drill.timer",
+   "ap-storage-check.service",
+   "ap-storage-check.timer",
+   "ap-watch-settings.service",
+   "ap-watch-settings.timer",
+   "ap-watch.service",
+   "ap-watch.timer",
+   "ont-backup-academy.service",
+   "ont-backup-academy.timer",
+   "ont-backup.service",
+   "ont-backup.timer",
+   "ont-serve.service"
+  ],
+  "workflows": [
+   "cache.yml",
+   "release.yml",
+   "rust.yml"
+  ]
+ }
 }

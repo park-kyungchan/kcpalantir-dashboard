@@ -1,4 +1,4 @@
-// Fetches the fonts once, so that the page of LOCAL=1 asks no other host. Google cuts a Korean font into many pieces by unicode-range; only pieces that hold a letter of this page's texts are taken.
+// Fetches the fonts once, so that the page of LOCAL=1 asks no other host. Google cuts a Korean font into many pieces by unicode-range; pieces that hold a letter of this page's texts are taken, and every piece with Korean syllables, because the words of a new question come while the page is in use.
 import fs from 'fs';
 import { pack } from './pack.mjs';
 const here = (f) => new URL(f, import.meta.url),
@@ -23,6 +23,7 @@ const holds = (range) =>
       .slice(2)
       .split('-')
       .map((x) => parseInt(x, 16));
+    if (a <= 0xd7a3 && (b || a) >= 0xac00) return true;
     for (let c = a; c <= (b || a); c++) if (letters.has(c)) return true;
     return false;
   });

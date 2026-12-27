@@ -142,7 +142,7 @@ function alwaysPart(S, i, ts) {
   return whole + (e.first ? e.html : '') + parts.join('') + (e.first ? '' : e.html);
 }
 // whether the sources of an explanation (text/sources.json) have changed since somebody compared the two. The record tells it; without it nothing was compared
-function explainedPart(S, id) {
+function explained(S, id) {
   const x = arr(S.M.r && S.M.r.explained).find((e) => e.id === id),
     say = {
       same: '이 설명이 기대는 원본은 설명을 확인한 뒤로 그대로입니다.',
@@ -153,13 +153,18 @@ function explainedPart(S, id) {
     since = x && x.since && x.state !== 'same' ? '<p class="when">' + when(ms(x.since)) + '에 바뀜</p>' : '';
   return {
     first: !!x && (x.state === 'changed' || x.state === 'missing'), // a doubt is read before the text it is about
-    html: sec(
-      '<i>이 설명은</i>',
-      '',
-      '<p>' + (say || '지금의 원본과 맞는지 대조하지 않았습니다.') + '</p>' + since,
-      'aged'
-    )
+    html: '<p>' + (say || '지금의 원본과 맞는지 대조하지 않았습니다.') + '</p>' + since
   };
+}
+// the same, as a part of its own beside the text
+function explainedPart(S, id) {
+  const e = explained(S, id);
+  return { first: e.first, html: sec('<i>이 설명은</i>', '', e.html, 'aged') };
+}
+// a short text inside another part: the doubt stands before it, the assurance after it
+function withSource(S, id, text) {
+  const e = explained(S, id);
+  return e.first ? e.html + text : text + e.html;
 }
 function stepNav(i) {
   const b = (k, t) => '<button type="button" data-go="' + k + '">' + esc(STEP[k]) + '<small>' + t + '</small></button>';

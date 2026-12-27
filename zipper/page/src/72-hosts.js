@@ -188,8 +188,7 @@ function gateWords(S) {
       esc(t.title || '비용의 문') +
       '</h3>' +
       now.map((x) => '<p>' + esc(x) + '</p>').join('') +
-      P(S, t.t) +
-      P(S, t.note)
+      withSource(S, 'gate', P(S, t.t) + P(S, t.note))
   );
 }
 // how fast and how smooth the road to the original is: measured outside this record, so it may be missing
@@ -269,7 +268,8 @@ function hostWords(S, id) {
     o += sec(
       '<i>' + esc(name) + '</i>' + esc(one || ''),
       '',
-      '<h2>corpus</h2>' + P(S, tx.corpus.what) + P(S, tx.corpus.runs) + P(S, tx.corpus.unwatched)
+      '<h2>corpus</h2>' +
+        withSource(S, 'host-corpus', P(S, tx.corpus.what) + P(S, tx.corpus.runs) + P(S, tx.corpus.unwatched))
     );
   }
   const all = S.hosts.map((x) => [x.id, x.ko]).concat([['ontology', 'Ontology']]);
